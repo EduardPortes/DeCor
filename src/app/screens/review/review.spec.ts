@@ -30,10 +30,13 @@ function entry(step: Step, id = 'v1', second = 0): Entry {
 describe('tela Revisão', () => {
   let store: IndexedDbStore;
   let element: HTMLElement;
+  let clock: number; // performance.now(), parado até o teste avançar
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(now);
+    clock = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
     // Sem sorteio: a lacuna do passo 2 é sempre a primeira palavra.
     vi.spyOn(Math, 'random').mockReturnValue(0.99);
     store = new IndexedDbStore(`decor-revisao-${crypto.randomUUID()}`);
@@ -64,10 +67,19 @@ describe('tela Revisão', () => {
         (item.getAttribute('aria-label') ??
           (item.querySelector('strong') ?? item).textContent!.trim()) === name,
     );
-  const click = async (name: string) => {
+  /** Toca no botão assim que ele existe, sem deixar o tempo passar. */
+  const tapAtOnce = async (name: string) => {
     await vi.waitFor(() => expect(button(name)).toBeDefined());
     button(name)!.click();
   };
+  /** Passa a janela em que o rodapé recém-mudado ignora toques. */
+  const settle = () => (clock += 350);
+  const click = async (name: string) => {
+    await vi.waitFor(() => expect(button(name)).toBeDefined());
+    settle();
+    button(name)!.click();
+  };
+  const idle = () => new Promise((resolve) => setTimeout(resolve, 20));
   const answers = () => [...element.querySelectorAll<HTMLButtonElement>('.answers button')];
   const url = () => TestBed.inject(Router).url;
   const goesHome = () => vi.waitFor(() => expect(url()).toBe('/'));
@@ -140,6 +152,7 @@ describe('tela Revisão', () => {
     await shows('Como foi?');
 
     vi.mocked(Math.random).mockReturnValue(0);
+    settle();
     answers()[1].click(); // Com esforço
 
     await shows('Revelar');
@@ -156,6 +169,7 @@ describe('tela Revisão', () => {
       .spyOn(store, 'recordReview')
       .mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
 
+    settle();
     answers()[2].click();
     answers()[2].click();
 
@@ -181,6 +195,67 @@ describe('tela Revisão', () => {
 
     await click('De cor');
     await goesHome();
+  });
+
+  it('ignora toques até 350 ms depois da primeira apresentação', async () => {
+    await open(entry(1));
+    const save = vi.spyOn(store, 'recordReview');
+    await shows('Continuar');
+
+    clock += 349;
+    button('Continuar')!.click();
+    expect(save).not.toHaveBeenCalled();
+    expect(button('Continuar')!.disabled).toBe(false);
+
+    clock += 1;
+    button('Continuar')!.click();
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('toque duplo em "Revelar" não responde', async () => {
+    await open(entry(2));
+    const save = vi.spyOn(store, 'recordReview');
+    await click('Revelar');
+    await shows('Como foi?');
+
+    clock += 300;
+    answers()[1].click();
+
+    expect(save).not.toHaveBeenCalled();
+    expect(answers().some((item) => item.disabled)).toBe(false);
+
+    clock += 50;
+    answers()[1].click();
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('toque duplo em "De cor" não aperta o "Continuar" do próximo', async () => {
+    await open(entry(4, 'a', 1), entry(1, 'b', 2));
+    await click('Revelar');
+    await click('De cor');
+    await shows('Ref b');
+    const save = vi.spyOn(store, 'recordReview');
+
+    await tapAtOnce('Continuar');
+    await idle();
+    expect(save).not.toHaveBeenCalled();
+
+    await click('Continuar');
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('toque duplo em "De cor" não revela o próximo', async () => {
+    await open(entry(4, 'a', 1), entry(2, 'b', 2));
+    await click('Revelar');
+    await click('De cor');
+    await shows('Ref b');
+
+    await tapAtOnce('Revelar');
+    await idle();
+    expect(text()).not.toContain('Como foi?');
+
+    await click('Revelar');
+    await shows('Como foi?');
   });
 
   it('começa a sessão uma vez só por visita', async () => {

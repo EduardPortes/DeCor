@@ -13,6 +13,9 @@ interface Card {
   hints: Record<Answer, string> | null; // preenchido ao revelar
 }
 
+/** Tempo em que o rodapé recém-mudado ignora toques. */
+const SETTLE_MS = 350;
+
 @Component({
   selector: 'app-review',
   imports: [VerseText],
@@ -111,6 +114,9 @@ export class ReviewScreen {
     { answer: 'byHeart', label: 'De cor' },
   ];
 
+  /** `performance.now()` da última troca dos botões do rodapé. */
+  private footerChangedAt = 0;
+
   constructor() {
     void this.load();
   }
@@ -127,11 +133,13 @@ export class ReviewScreen {
 
   protected reveal(): void {
     const card = this.card();
-    if (card) this.card.set({ ...card, hints: this.session.hints(new Date()) });
+    if (!card || !this.settled()) return;
+    this.card.set({ ...card, hints: this.session.hints(new Date()) });
+    this.footerChangedAt = performance.now();
   }
 
   protected async answer(answer: Answer): Promise<void> {
-    if (this.saving()) return;
+    if (this.saving() || !this.settled()) return;
     this.saving.set(true);
     this.saveFailed.set(false);
     try {
@@ -142,6 +150,14 @@ export class ReviewScreen {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /**
+   * O segundo toque de um toque duplo cairia no botão que acabou de aparecer no mesmo lugar.
+   * Sem `disabled`, para o rodapé não piscar.
+   */
+  private settled(): boolean {
+    return performance.now() - this.footerChangedAt >= SETTLE_MS;
   }
 
   protected close(): void {
@@ -160,5 +176,6 @@ export class ReviewScreen {
     }
     const words = splitWords(entry.verse.text);
     this.card.set({ entry, words, hidden: pickHidden(words, Math.random), hints: null });
+    this.footerChangedAt = performance.now();
   }
 }

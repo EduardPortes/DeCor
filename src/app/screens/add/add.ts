@@ -69,8 +69,13 @@ export class AddScreen {
     this.saving.set(true);
     this.error.set(null);
     try {
-      await this.verses.add([verse], new Date());
-      if (!this.destroyRef.destroyed) this.close();
+      const { skipped } = await this.verses.add([verse], new Date());
+      if (skipped > 0) {
+        this.error.set('Este versículo já está na sua lista.');
+        this.saving.set(false);
+      } else if (!this.destroyRef.destroyed) {
+        this.close();
+      }
     } catch (error) {
       // Só o erro de preenchimento tem mensagem em português; os do banco não.
       const incomplete = !verse.reference.trim() || !verse.text.trim();

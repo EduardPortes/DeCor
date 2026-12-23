@@ -4,6 +4,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
 import { IndexedDbStore } from '../../data/indexeddb-store';
 import { VerseStore } from '../../data/verse-store';
+import { Verses } from '../../use-cases/verses';
 
 describe('tela Adicionar', () => {
   let store: IndexedDbStore;
@@ -51,6 +52,26 @@ describe('tela Adicionar', () => {
     await shows('Preencha a referência e o texto.');
     expect(submit().disabled).toBe(false);
     expect(await store.listEntries()).toEqual([]);
+  });
+
+  it('versículo repetido avisa e fica na tela com os campos', async () => {
+    await TestBed.inject(Verses).add(
+      [{ reference: 'Ref 1', translation: 'bl', text: 'texto antigo' }],
+      new Date(),
+    );
+    fillAll();
+
+    submit().click();
+
+    await shows('Este versículo já está na sua lista.');
+    expect(TestBed.inject(Router).url).toBe('/adicionar');
+    expect(element.querySelector<HTMLInputElement>('[name="reference"]')!.value).toBe('Ref 1');
+    expect(element.querySelector<HTMLInputElement>('[name="translation"]')!.value).toBe('bl');
+    expect(element.querySelector<HTMLTextAreaElement>('[name="text"]')!.value).toBe(
+      'texto de teste',
+    );
+    expect(submit().disabled).toBe(false);
+    expect(await store.listEntries()).toHaveLength(1);
   });
 
   it('desativa Salvar enquanto grava', async () => {
