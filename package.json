@@ -7,6 +7,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "icons": "node tools/build-icons.mjs",
     "check": "node tools/check-layers.mjs && ng test --no-watch && ng build"
   },
   "private": true,
@@ -18,6 +19,7 @@
     "@angular/forms": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
+    "@angular/service-worker": "^22.3.0",
     "idb": "^8.0.4",
     "rxjs": "~7.8.0",
     "ts-fsrs": "6.0.1",
@@ -30,6 +32,7 @@
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.0.0",
     "prettier": "^3.8.1",
+    "sharp": "^0.35.6",
     "typescript": "~6.0.2",
     "vitest": "^5.0.0"
   }
