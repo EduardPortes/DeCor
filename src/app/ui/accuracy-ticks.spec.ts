@@ -7,16 +7,19 @@ describe('AccuracyTicks', () => {
     fixture.componentRef.setInput('values', values);
     await fixture.whenStable();
     const svg = (fixture.nativeElement as HTMLElement).querySelector('svg')!;
-    const lines = [...svg.querySelectorAll('line')];
+    const lines = [...svg.querySelectorAll<SVGLineElement>('.on')];
+    const tracks = [...svg.querySelectorAll('.off')];
     const at = (line: Element, name: string) => Number(line.getAttribute(name));
+    // As pontas redondas somam meia espessura em cada lado.
+    const heightOf = (l: Element) => at(l, 'y1') - at(l, 'y2') + at(l, 'stroke-width');
     return {
       label: svg.getAttribute('aria-label'),
       role: svg.getAttribute('role'),
       width: Number(svg.getAttribute('width')),
       box: svg.getAttribute('viewBox')!.split(' ').map(Number),
       lines,
-      // As pontas redondas somam meia espessura em cada lado.
-      heights: lines.map((l) => at(l, 'y1') - at(l, 'y2') + at(l, 'stroke-width')),
+      heights: lines.map(heightOf),
+      tracks: tracks.map((l) => ({ x: at(l, 'x1'), height: heightOf(l) })),
       xs: lines.map((l) => at(l, 'x1')),
       vertical: lines.every((l) => at(l, 'x1') === at(l, 'x2')),
     };
@@ -29,6 +32,12 @@ describe('AccuracyTicks', () => {
     expect(vertical).toBe(true);
     expect(heights[1]).toBeCloseTo(box[3]);
     expect(heights[0]).toBeCloseTo(box[3] / 2);
+  });
+
+  it('atrás de cada uma, uma marca apagada da altura de 100%, como referência', async () => {
+    const { tracks, xs, box } = await render([0.1, 1]);
+
+    expect(tracks).toEqual(xs.map((x) => ({ x, height: box[3] })));
   });
 
   it('uma precisão muito baixa ainda mostra uma marca curta', async () => {
@@ -63,13 +72,13 @@ describe('AccuracyTicks', () => {
     const { role, label } = await render([0.6, 0.4, 0.95]);
     expect(role).toBe('img');
     expect(label).toBe(
-      'Gráfico de 3 tentativas em Completar e De cor: precisão de 40% a 95%, a última com 95%',
+      'Gráfico de 3 tentativas, sem as de Escrever: precisão de 40% a 95%, a última com 95%',
     );
     expect((await render([0.6])).label).toBe(
-      'Gráfico de 1 tentativa em Completar e De cor: precisão de 60%',
+      'Gráfico de 1 tentativa, sem as de Escrever: precisão de 60%',
     );
     expect((await render(Array(31).fill(1))).label).toBe(
-      'Gráfico das 30 últimas tentativas em Completar e De cor: precisão de 100% em todas',
+      'Gráfico das 30 últimas tentativas, sem as de Escrever: precisão de 100% em todas',
     );
   });
 });

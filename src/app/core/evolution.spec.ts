@@ -23,6 +23,7 @@ describe('evolutionOf', () => {
       seconds: null,
       points: [],
       compared: 0,
+      comparedStep: null,
       first: null,
       latest: null,
       hardWords: [],
@@ -67,6 +68,7 @@ describe('evolutionOf', () => {
     ];
     expect(evolutionOf(TEXT, reviews)).toMatchObject({
       compared: 2,
+      comparedStep: 3,
       first: 0.5,
       latest: 0.75,
     });
@@ -81,7 +83,7 @@ describe('evolutionOf', () => {
         review(2, 2, [miss(0, 'Casa'), miss(1, 'azul')]),
         review(3, 2, []),
       ]),
-    ).toMatchObject({ first: 0.5, latest: 1 });
+    ).toMatchObject({ comparedStep: 2, first: 0.5, latest: 1 });
   });
 
   it('soma os erros por palavra, as mais erradas primeiro', () => {

@@ -20,6 +20,7 @@ export interface Evolution {
   points: EvolutionPoint[];
   /** Quantas tentativas `first` e `latest` comparam: só De cor; sem nenhuma, só Completar. */
   compared: number;
+  comparedStep: Step | null; // o passo delas
   first: number | null;
   latest: number | null;
   hardWords: { index: number; word: string; misses: number }[]; // mais erradas primeiro
@@ -46,6 +47,7 @@ export function evolutionOf(text: string, reviews: Review[]): Evolution {
     seconds: measured.at(-1)?.attempt.seconds ?? null,
     points,
     compared: compared.length,
+    comparedStep: compared[0]?.step ?? null,
     first: compared[0]?.accuracy ?? null,
     latest: compared.at(-1)?.accuracy ?? null,
     hardWords: countMisses(

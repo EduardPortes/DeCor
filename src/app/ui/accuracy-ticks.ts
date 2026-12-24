@@ -21,10 +21,19 @@ const OLDEST = 0.35; // opacidade da primeira; as outras clareiam até a última
     >
       @for (tick of ticks(); track $index) {
         <line
+          class="off"
+          [attr.x1]="tick.x"
+          [attr.x2]="tick.x"
+          [attr.y1]="bottom"
+          [attr.y2]="fullTop"
+          [attr.stroke-width]="stroke"
+        />
+        <line
+          class="on"
           [class.last]="$last"
           [attr.x1]="tick.x"
           [attr.x2]="tick.x"
-          [attr.y1]="tick.bottom"
+          [attr.y1]="bottom"
           [attr.y2]="tick.top"
           [attr.stroke-width]="stroke"
           [style.opacity]="tick.opacity"
@@ -43,10 +52,15 @@ const OLDEST = 0.35; // opacidade da primeira; as outras clareiam até a última
       max-width: 100%;
     }
     line {
-      stroke: var(--tick-start);
       stroke-linecap: round;
     }
-    .last {
+    .off {
+      stroke: var(--tick-off);
+    }
+    .on {
+      stroke: var(--tick-start);
+    }
+    .on.last {
       stroke: var(--tick-end);
     }
   `,
@@ -57,6 +71,9 @@ export class AccuracyTicks {
 
   protected readonly height = HEIGHT;
   protected readonly stroke = WIDTH;
+  // As pontas redondas somam meia espessura em cada lado.
+  protected readonly bottom = HEIGHT - WIDTH / 2;
+  protected readonly fullTop = WIDTH / 2; // a marca apagada, da altura de 100%
 
   private readonly shown = computed(() => this.values().slice(-MAX_TICKS));
 
@@ -65,10 +82,8 @@ export class AccuracyTicks {
   protected readonly ticks = computed(() => {
     const shown = this.shown();
     const last = shown.length - 1;
-    // As pontas redondas somam meia espessura em cada lado.
     return shown.map((value, i) => ({
       x: i * PITCH + WIDTH / 2,
-      bottom: HEIGHT - WIDTH / 2,
       top: HEIGHT - Math.max(MIN_HEIGHT, value * HEIGHT) + WIDTH / 2,
       opacity: i === last ? 1 : OLDEST + (0.8 - OLDEST) * (i / last),
     }));
@@ -89,6 +104,6 @@ export class AccuracyTicks {
         : low === high
           ? `${low} em todas`
           : `${low} a ${high}, a última com ${percent(shown[count - 1])}`;
-    return `Gráfico ${subject} em Completar e De cor: precisão de ${range}`;
+    return `Gráfico ${subject}, sem as de Escrever: precisão de ${range}`;
   });
 }

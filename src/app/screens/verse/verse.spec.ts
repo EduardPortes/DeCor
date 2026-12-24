@@ -90,7 +90,7 @@ describe('tela de um versículo', () => {
   const text = () => element.textContent!.replace(/\s+/g, ' ');
   const shows = (expected: string) => vi.waitFor(() => expect(text()).toContain(expected));
   const url = () => TestBed.inject(Router).url;
-  const ticks = () => element.querySelectorAll('app-accuracy-ticks line');
+  const ticks = () => element.querySelectorAll('app-accuracy-ticks .on');
   const highlighted = () =>
     [...element.querySelectorAll('app-verse-text .missed .core')].map((word) => word.textContent);
 
@@ -146,11 +146,33 @@ describe('tela de um versículo', () => {
 
   it('com uma tentativa mostra a precisão dela', async () => {
     await save();
-    await attempts([1, []], [2, misses(0, 1, 2, 3)]);
+    await attempts([2, misses(0, 1, 2, 3)]);
     await open();
 
     await shows('Primeira tentativa: 60%');
     expect(ticks()).toHaveLength(1);
+  });
+
+  it.each<[Step, string]>([
+    [2, 'Primeira vez em Completar: 60%'],
+    [3, 'Primeira vez em De cor: 60%'],
+  ])('depois de Escrever, a do passo %s não é a primeira tentativa', async (step, expected) => {
+    await save();
+    await attempts([1, []], [step, misses(0, 1, 2, 3)]);
+    await open();
+
+    await shows(expected);
+    expect(text()).toContain('2 tentativas');
+    expect(text()).not.toContain('Primeira tentativa');
+  });
+
+  it('com Completar também no gráfico, diz que compara só as de De cor', async () => {
+    await save();
+    await attempts([2, misses(0, 1, 2, 3, 4)], [3, misses(0, 1, 2)], [3, misses(0)], [2, []]);
+    await open();
+
+    await shows('De cor: começou em 70%, agora 90%');
+    expect(ticks()).toHaveLength(4);
   });
 
   it('a primeira de De cor depois das de Completar diz o que está medindo', async () => {
@@ -167,6 +189,7 @@ describe('tela de um versículo', () => {
     await attempts([3, misses(0, 1, 2, 3)], [3, []], [3, misses(5)]);
     await open();
     await shows('Começou em 60%, agora 90%');
+    expect(text()).not.toContain('De cor: começou');
     expect(ticks()).toHaveLength(3);
     expect(element.querySelector('app-accuracy-ticks svg')!.getAttribute('aria-label')).toContain(
       'a última com 90%',

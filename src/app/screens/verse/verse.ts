@@ -79,8 +79,9 @@ const MAX_HARD_WORDS = 5;
     }
     .summary {
       margin-top: 20px;
-      font-size: 1.25rem;
+      font-size: 1.125rem; /* "De cor: começou em…" cabe em uma linha em 375 px */
       font-weight: 600;
+      text-wrap: balance;
     }
     .empty {
       max-width: 17rem;
@@ -92,6 +93,10 @@ const MAX_HARD_WORDS = 5;
     .attempts {
       margin-top: 6px;
       font-size: 0.9375rem;
+    }
+    /* Menor que na Revisão: aqui o destaque é o gráfico. */
+    app-verse-text {
+      --verse-scale: 0.8;
     }
     .hard {
       margin-top: 24px;
@@ -129,11 +134,15 @@ export class VerseScreen {
   );
 
   protected readonly summary = computed(() => {
-    const { points, compared, first, latest } = this.evolution()!;
-    if (compared > 1) return `Começou em ${percent(first!)}, agora ${percent(latest!)}`;
-    // Uma só de De cor depois das de Completar não é a primeira do gráfico.
-    const label = points.length > 1 ? `Primeira vez em ${STEP_NAMES[3]}` : 'Primeira tentativa';
-    return `${label}: ${percent(first!)}`;
+    const { attempts, points, compared, comparedStep, first, latest } = this.evolution()!;
+    const step = STEP_NAMES[comparedStep!];
+    if (compared === 1) {
+      const label = attempts === 1 ? 'Primeira tentativa' : `Primeira vez em ${step}`;
+      return `${label}: ${percent(first!)}`;
+    }
+    const change = `omeçou em ${percent(first!)}, agora ${percent(latest!)}`;
+    // O gráfico também mostra outro passo: a frase diz de qual está falando.
+    return points.length > compared ? `${step}: c${change}` : `C${change}`;
   });
 
   protected readonly attempts = computed(() => {
