@@ -1,10 +1,18 @@
 export type Step = 1 | 2 | 3 | 4; // Ler, Completar, Lembrar, Recitar
 export type Answer = 'forgot' | 'effort' | 'byHeart'; // Esqueci, Com esforço, De cor
+/** De onde veio um texto buscado na API.Bible. */
+export interface VerseSource {
+  translationId: string;
+  passageId: string;
+  fumsToken: string;
+  checkedAt: string;
+}
 export interface Verse {
   id: string;
   reference: string;
   translation: string;
   text: string;
+  source?: VerseSource; // ausente = texto colado
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
