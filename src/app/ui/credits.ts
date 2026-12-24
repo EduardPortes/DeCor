@@ -1,10 +1,24 @@
 import { Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Verse } from '../core/model';
 import { Translation } from '../use-cases/pack-catalog';
 
 /** Os créditos de uma tradução; sem o texto deles, o nome dela. */
 export function creditOf({ name, copyright }: Translation): string {
   return copyright ? `${name}. ${copyright}` : name;
+}
+
+/** Uma linha por tradução da API.Bible em uso; sem os créditos dela, o nome guardado. */
+export function creditsOf(verses: Verse[], translations: Translation[]): string[] {
+  const used = new Map(
+    verses.flatMap(({ source, translation }) =>
+      source ? [[source.translationId, translation] as const] : [],
+    ),
+  );
+  return [...used].map(([id, label]) => {
+    const translation = translations.find((found) => found.id === id);
+    return translation ? creditOf(translation) : label;
+  });
 }
 
 /** Créditos das traduções, de onde vêm os textos e, se pedido, o acesso à Conexão. */

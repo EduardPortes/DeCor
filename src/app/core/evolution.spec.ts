@@ -1,4 +1,4 @@
-import { evolutionOf } from './evolution';
+import { evolutionOf, hardestWords, percent } from './evolution';
 import { Miss, Review, Step } from './model';
 
 const TEXT = '“Casa azul, porta verde.”';
@@ -18,12 +18,20 @@ function review(date: number, step: Step, misses: Miss[] | null, words = 4): Rev
 
 describe('evolutionOf', () => {
   it('sem tentativas medidas não tem nada a mostrar', () => {
-    const empty = { points: [], first: null, latest: null, hardWords: [] };
+    const empty = {
+      attempts: 0,
+      seconds: null,
+      points: [],
+      compared: 0,
+      first: null,
+      latest: null,
+      hardWords: [],
+    };
     expect(evolutionOf(TEXT, [])).toEqual(empty);
     expect(evolutionOf(TEXT, [review(1, 3, null)])).toEqual(empty);
   });
 
-  it('dá a precisão de cada tentativa, da mais antiga à mais recente, sem as respostas antigas', () => {
+  it('dá a precisão das tentativas, da mais antiga à mais recente, sem Escrever nem as respostas antigas', () => {
     const reviews = [
       review(3, 2, []),
       review(1, 3, null),
@@ -32,10 +40,22 @@ describe('evolutionOf', () => {
     ];
 
     expect(evolutionOf(TEXT, reviews).points).toEqual([
-      { at: day(2), step: 1, accuracy: 0.75 },
       { at: day(3), step: 2, accuracy: 1 },
       { at: day(4), step: 3, accuracy: 0.5 },
     ]);
+  });
+
+  it('conta também as de Escrever em tentativas, no tempo da mais recente e nos erros', () => {
+    const last = review(3, 1, [miss(0, 'Casa')]);
+    last.attempt!.seconds = 42;
+    const reviews = [last, review(1, 3, null), review(2, 2, [])];
+
+    expect(evolutionOf(TEXT, reviews)).toMatchObject({
+      attempts: 2,
+      seconds: 42,
+      points: [{ at: day(2) }],
+      hardWords: [{ word: 'Casa', misses: 1 }],
+    });
   });
 
   it('compara só as tentativas de De cor', () => {
@@ -45,7 +65,11 @@ describe('evolutionOf', () => {
       review(3, 3, [miss(0, 'Casa')]),
       review(4, 2, []),
     ];
-    expect(evolutionOf(TEXT, reviews)).toMatchObject({ first: 0.5, latest: 0.75 });
+    expect(evolutionOf(TEXT, reviews)).toMatchObject({
+      compared: 2,
+      first: 0.5,
+      latest: 0.75,
+    });
   });
 
   it('sem nenhuma de De cor, compara as de Completar, e nunca as de Escrever', () => {
@@ -79,5 +103,31 @@ describe('evolutionOf', () => {
 
   it('uma tentativa sem palavras vale precisão inteira', () => {
     expect(evolutionOf('...', [review(1, 3, [], 0)]).latest).toBe(1);
+  });
+});
+
+describe('hardestWords', () => {
+  it('junta a mesma palavra em lugares diferentes e ordena pela soma', () => {
+    const words = [
+      { index: 4, word: 'porta', misses: 3 },
+      { index: 0, word: 'Que', misses: 2 },
+      { index: 7, word: 'que', misses: 2 },
+    ];
+    expect(hardestWords(words, 5)).toEqual([
+      { word: 'Que', misses: 4, indexes: [0, 7] },
+      { word: 'porta', misses: 3, indexes: [4] },
+    ]);
+    expect(hardestWords(words, 1)).toHaveLength(1);
+  });
+});
+
+describe('percent', () => {
+  it.each([
+    [0, '0%'],
+    [0.666, '67%'],
+    [0.996, '99%'],
+    [1, '100%'],
+  ])('%s vira %s: só sem erros chega a 100%%', (accuracy, expected) => {
+    expect(percent(accuracy)).toBe(expected);
   });
 });

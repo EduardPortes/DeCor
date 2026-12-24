@@ -5,6 +5,7 @@ import { PackScreen } from './screens/packs/pack';
 import { PacksScreen } from './screens/packs/packs';
 import { ReviewScreen } from './screens/review/review';
 import { TodayScreen } from './screens/today/today';
+import { VerseScreen } from './screens/verse/verse';
 import { VersesScreen } from './screens/verses/verses';
 
 export const routes: Routes = [
@@ -14,5 +15,6 @@ export const routes: Routes = [
   { path: 'pacotes', component: PacksScreen },
   { path: 'pacotes/:id', component: PackScreen },
   { path: 'versiculos', component: VersesScreen },
+  { path: 'versiculos/:id', component: VerseScreen },
   { path: 'conexao', component: ConnectionScreen },
 ];

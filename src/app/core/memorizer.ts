@@ -1,5 +1,5 @@
 import { DefaultScheduler, DefaultSchedulerCard, Grade, Rating } from 'ts-fsrs';
-import { addDays, localDay } from './local-day';
+import { addDays, daysBetween, localDay } from './local-day';
 import { Answer, MemoryState, Progress, Step } from './model';
 
 export interface Memorizer {
@@ -71,6 +71,11 @@ export async function createMemorizer(): Promise<Memorizer> {
 function climb(step: 1 | 2, answer: Answer): Step {
   if (step === 1) return 2;
   return answer === 'forgot' ? 1 : answer === 'byHeart' ? 3 : 2;
+}
+
+/** Quantos dias faltam para rever; um versículo novo ou vencido é para hoje. */
+export function daysUntilReview({ dueOn }: Progress, today: string): number {
+  return dueOn === null ? 0 : Math.max(0, daysBetween(today, dueOn));
 }
 
 export function describeDays(days: number): string {

@@ -98,6 +98,22 @@ describe('tela Meus versículos', () => {
     ]);
   });
 
+  it('cada versículo é um link para a sua evolução, com um nome completo', async () => {
+    const [fresh, due] = [entry(1), entry(2, { step: 3, dueOn: '2027-01-02' })];
+    await open(fresh, due);
+    await shows('Ref 2');
+
+    const rows = [...element.querySelectorAll('li > a')];
+    expect(rows.map((row) => row.getAttribute('href'))).toEqual([
+      `/versiculos/${fresh.verse.id}`,
+      `/versiculos/${due.verse.id}`,
+    ]);
+    expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual([
+      'Ref 1, BT · Escrever, novo',
+      'Ref 2, BT · De cor, próxima revisão em 10 dias',
+    ]);
+  });
+
   it('no fim mostra os créditos das traduções em uso, a API.Bible e a Conexão', async () => {
     await open(entry(1, {}, 't2'), entry(2, {}, 't2'), entry(3));
 

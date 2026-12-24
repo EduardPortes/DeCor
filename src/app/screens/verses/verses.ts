@@ -1,11 +1,11 @@
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { daysBetween, localDay } from '../../core/local-day';
-import { describeDays, STEP_NAMES } from '../../core/memorizer';
-import { Entry, Progress } from '../../core/model';
-import { creditOf, Credits } from '../../ui/credits';
+import { localDay } from '../../core/local-day';
+import { daysUntilReview, describeDays, STEP_NAMES } from '../../core/memorizer';
+import { Entry } from '../../core/model';
+import { Credits, creditsOf } from '../../ui/credits';
 import { TabBar } from '../../ui/tab-bar';
-import { PackCatalog, Translation } from '../../use-cases/pack-catalog';
+import { PackCatalog } from '../../use-cases/pack-catalog';
 import { Verses } from '../../use-cases/verses';
 
 interface Row {
@@ -13,6 +13,7 @@ interface Row {
   reference: string;
   detail: string; // tradução e nome do passo
   next: string;
+  label: string; // a linha inteira, para o leitor de tela
   ticks: boolean[]; // acesas até o passo atual
 }
 
@@ -33,16 +34,18 @@ interface Row {
           <ul>
             @for (row of rows; track row.id) {
               <li>
-                <span class="ticks" aria-hidden="true">
-                  @for (lit of row.ticks; track $index) {
-                    <i [class.lit]="lit"></i>
-                  }
-                </span>
-                <span class="verse">
-                  <strong>{{ row.reference }}</strong>
-                  <span class="muted">{{ row.detail }}</span>
-                </span>
-                <span class="next">{{ row.next }}</span>
+                <a [routerLink]="['/versiculos', row.id]" [attr.aria-label]="row.label">
+                  <span class="ticks" aria-hidden="true">
+                    @for (lit of row.ticks; track $index) {
+                      <i [class.lit]="lit"></i>
+                    }
+                  </span>
+                  <span class="verse">
+                    <strong>{{ row.reference }}</strong>
+                    <span class="muted">{{ row.detail }}</span>
+                  </span>
+                  <span class="next">{{ row.next }}</span>
+                </a>
               </li>
             }
           </ul>
@@ -79,11 +82,13 @@ interface Row {
       padding: 0;
       list-style: none;
     }
-    li {
+    li a {
       display: flex;
       align-items: center;
       gap: 16px;
       min-height: 72px;
+      color: inherit;
+      text-decoration: none;
     }
     .ticks {
       display: flex;
@@ -144,13 +149,14 @@ export class VersesScreen {
       const entries = await this.verses.list();
       if (request !== this.latest) return;
       entries.sort((a, b) => a.verse.createdAt.localeCompare(b.verse.createdAt));
+      const verses = entries.map(({ verse }) => verse);
       const today = localDay(new Date());
       this.rows.set(entries.map((entry) => toRow(entry, today)));
-      this.credits.set(creditsOf(entries, []));
-      if (!entries.some(({ verse }) => verse.source)) return;
+      this.credits.set(creditsOf(verses, []));
+      if (!verses.some(({ source }) => source)) return;
       // Os créditos completos podem depender da rede; a lista não espera por eles.
       const translations = await this.catalog.translations().catch(() => []);
-      if (request === this.latest) this.credits.set(creditsOf(entries, translations));
+      if (request === this.latest) this.credits.set(creditsOf(verses, translations));
     } catch {
       if (request === this.latest) this.failed.set(true);
     }
@@ -164,29 +170,15 @@ export class VersesScreen {
 
 function toRow({ verse, progress }: Entry, today: string): Row {
   const step = STEP_NAMES[progress.step];
+  const detail = verse.translation ? `${verse.translation} · ${step}` : step;
+  const fresh = progress.step === 1 && progress.dueOn === null;
+  const next = fresh ? 'novo' : describeDays(daysUntilReview(progress, today));
   return {
     id: verse.id,
     reference: verse.reference,
-    detail: verse.translation ? `${verse.translation} · ${step}` : step,
-    next: nextReview(progress, today),
+    detail,
+    next,
+    label: `${verse.reference}, ${detail}, ${fresh ? next : `próxima revisão ${next}`}`,
     ticks: [1, 2, 3].map((tick) => tick <= progress.step),
   };
-}
-
-function nextReview({ step, dueOn }: Progress, today: string): string {
-  if (dueOn === null) return step === 1 ? 'novo' : 'hoje';
-  return describeDays(Math.max(0, daysBetween(today, dueOn)));
-}
-
-/** Uma linha por tradução da API.Bible em uso; sem os créditos dela, o nome guardado. */
-function creditsOf(entries: Entry[], translations: Translation[]): string[] {
-  const used = new Map(
-    entries.flatMap(({ verse }) =>
-      verse.source ? [[verse.source.translationId, verse.translation] as const] : [],
-    ),
-  );
-  return [...used].map(([id, label]) => {
-    const translation = translations.find((found) => found.id === id);
-    return translation ? creditOf(translation) : label;
-  });
 }
