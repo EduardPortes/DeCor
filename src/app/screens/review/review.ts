@@ -47,6 +47,8 @@ interface Result {
     '[class.typing]': 'typing()',
     '[style.height.px]': 'area.height()',
     '[style.top.px]': 'area.top()',
+    // Sem o mousedown, tocar na tela não tira o foco do campo e o teclado continua aberto.
+    '(mousedown)': '$event.preventDefault()',
     '(focusin)': 'typing.set(isTypingTarget($event.target))',
     '(focusout)': 'typing.set(isTypingTarget($event.relatedTarget))',
     '(document:visibilitychange)': 'onVisibilityChange()',
@@ -62,6 +64,7 @@ interface Result {
     @if (card()) {
       <app-word-arc [lit]="lit()" [flat]="area.short()">
         <div class="caption" role="status">
+          <p class="spoken">{{ justMissed() }}</p>
           <p>{{ caption() }}</p>
           @if (result()) {
             <p class="next">{{ next() }}&nbsp;</p>
@@ -70,7 +73,7 @@ interface Result {
       </app-word-arc>
     }
 
-    <main #body class="body list" (mousedown)="$event.preventDefault()" (click)="write()">
+    <main #body class="body list" (click)="write()">
       <div class="center">
         @if (loadFailed()) {
           <p role="alert">Não consegui carregar. Tente de novo.</p>
@@ -80,8 +83,7 @@ interface Result {
       </div>
     </main>
 
-    <!-- Sem o mousedown, o toque não tira o foco do campo e o teclado continua aberto. -->
-    <footer class="actions" (mousedown)="$event.preventDefault()">
+    <footer class="actions">
       @if (saveFailed()) {
         <p role="alert">Não consegui salvar. Tente de novo.</p>
       }
@@ -141,6 +143,15 @@ interface Result {
     .caption p {
       max-width: 13.5rem;
       margin: 0 auto;
+    }
+    /* Só para o leitor de tela. */
+    .caption .spoken {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
     .caption .next {
       max-width: 17rem;
@@ -244,6 +255,14 @@ export class ReviewScreen {
     return words.map((_, i) => i < position && !this.missed().has(i));
   });
 
+  /** A palavra que acabou de errar, que já está à vista. */
+  protected readonly justMissed = computed(() => {
+    const { misses, position, tried } = this.written();
+    const last = misses.at(-1);
+    // Com "Quase", a frase pareceria falar da palavra seguinte.
+    return !tried && last?.index === position - 1 ? `${last.word}, errada.` : '';
+  });
+
   protected readonly good = computed(() => {
     const result = this.result();
     return result !== null && result.answer !== 'forgot';
@@ -284,7 +303,9 @@ export class ReviewScreen {
 
   /** Abre o teclado. Precisa rodar dentro do toque. */
   protected write(): void {
-    if (!this.card() || this.result() || this.typing()) return;
+    if (!this.card() || this.result()) return;
+    // Já aberto ou ainda subindo; sem como saber, basta o foco.
+    if (this.typing() && (this.area.keyboard() !== false || !this.footer.ready())) return;
     this.field().blur(); // o foco pode ter ficado no campo com o teclado já fechado
     this.field().focus();
     this.footer.changed(); // "Não lembro" toma o lugar de "Escrever"
@@ -292,8 +313,8 @@ export class ReviewScreen {
 
   protected type(letter: string): void {
     if (!this.card() || this.result()) return;
-    const { state, outcome } = typeLetter(this.written(), letter);
-    if (outcome !== 'ignored') this.update(state);
+    const { state } = typeLetter(this.written(), letter);
+    if (state !== this.written()) this.update(state);
   }
 
   /** "Não lembro". */

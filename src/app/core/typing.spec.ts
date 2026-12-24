@@ -66,6 +66,35 @@ describe('typeLetter', () => {
     expect(forget(type(start('casa azul'), 'x').state).slips).toBe(0);
   });
 
+  describe('logo depois de um erro', () => {
+    const afterWrong = () => type(start('casa azul verde'), 'x', 'z').state;
+    const afterForget = () => forget(start('casa azul verde'));
+
+    it.each([
+      ['letra errada', afterWrong],
+      ['"Não lembro"', afterForget],
+    ])('ignora a letra certa da palavra errada (%s)', (_, missed) => {
+      const { state, outcomes } = type(missed(), 'C');
+      expect(outcomes).toEqual(['ignored']);
+      expect(state).toMatchObject({ position: 1, tried: '', slips: 0 });
+      expect(state.misses).toHaveLength(1);
+    });
+
+    it('só uma vez, e só na primeira letra', () => {
+      expect(type(afterWrong(), 'c', 'c').outcomes).toEqual(['ignored', 'retry']);
+      expect(type(afterWrong(), 'x', 'c').outcomes).toEqual(['retry', 'missed']);
+      expect(type(afterWrong(), 'a', 'c').outcomes).toEqual(['right', 'retry']);
+    });
+
+    it('um sinal no meio não gasta a vez', () => {
+      expect(type(afterWrong(), ' ', 'c').outcomes).toEqual(['ignored', 'ignored']);
+    });
+
+    it('vale como acerto se também servir na palavra pedida', () => {
+      expect(type(forget(start('casa clara')), 'c').outcomes).toEqual(['right']);
+    });
+  });
+
   it('depois da última palavra ignora tudo', () => {
     const { state } = type(start('casa azul'), 'c', 'a');
     expect(finished(state)).toBe(true);

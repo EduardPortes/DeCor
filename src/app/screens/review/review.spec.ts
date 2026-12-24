@@ -80,8 +80,10 @@ describe('tela Revisão', () => {
     node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
   const text = () => plain(element);
   const verse = () => plain(element.querySelector('app-verse-text'));
-  const caption = () => [...element.querySelectorAll('.caption p')].map(plain).join(' ').trim();
+  const caption = () =>
+    [...element.querySelectorAll('.caption p:not(.spoken)')].map(plain).join(' ').trim();
   const alert = () => plain(element.querySelector('footer [role="alert"]'));
+  const announced = () => plain(element.querySelector('[role="status"] .spoken'));
   const gaps = () => element.querySelectorAll('[aria-label="palavra escondida"]');
   const current = () => element.querySelector('[aria-current]');
   const missed = () => [...element.querySelectorAll('.missed')].map(plain);
@@ -242,6 +244,45 @@ describe('tela Revisão', () => {
       expect(element.querySelector('.shake')).toBeNull();
     });
 
+    it('avisa ao leitor de tela qual palavra errou, até a próxima letra certa', async () => {
+      await open(entry(3));
+      await tap('Escrever');
+      expect(announced()).toBe('');
+      await type('xz');
+      expect(announced()).toBe('Quinta, errada.');
+      expect(element.innerHTML).not.toMatch(/segunda/i);
+
+      await type('q'); // corrige a palavra que acabou de ver
+      expect(caption()).toBe('1 de 4 palavras');
+      expect(announced()).toBe('Quinta, errada.');
+
+      await type('s');
+      expect(announced()).toBe('');
+      await type('txx');
+      expect(announced()).toBe('quarta, errada.'); // a última, já no resultado
+      expect(caption()).toContain('Você acertou 2 de 4');
+    });
+
+    it('depois de se corrigir, a repetição da letra já conta', async () => {
+      await open(entry(1));
+      await tap('Escrever');
+      await type('xzqq');
+      expect(caption()).toBe('Quase. Tente de novo.');
+      expect(announced()).toBe('');
+    });
+
+    it('a palavra errada só ganha o destaque no resultado', async () => {
+      await open(entry(1));
+      const writing = () =>
+        element.querySelector('app-verse-text')!.classList.contains('unfinished');
+      await tap('Escrever');
+      await type('xz');
+      expect(writing()).toBe(true);
+      await type('stq');
+      expect(writing()).toBe(false);
+      expect(missed()).toEqual(['“Quinta']);
+    });
+
     it('acertar na segunda chance não marca erro', async () => {
       await open(entry(1));
       await tap('Escrever');
@@ -272,11 +313,12 @@ describe('tela Revisão', () => {
       expect(missed()).toEqual(['“Quinta', 'segunda,']);
     });
 
-    it('tocar no rodapé ou no versículo não tira o foco do campo', async () => {
+    it('tocar em qualquer parte da tela não tira o foco do campo', async () => {
       await open(entry(1));
       await tap('Escrever');
       await has('Não lembro');
-      for (const target of [button('Não lembro')!, element.querySelector('app-verse-text')!]) {
+      for (const selector of ['.veiled', 'app-verse-text', 'h1', 'svg', '.caption', '.icon']) {
+        const target = element.querySelector(selector)!;
         const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
         target.dispatchEvent(down);
         expect(down.defaultPrevented).toBe(true);
@@ -706,6 +748,45 @@ describe('tela Revisão', () => {
       expect(element.style.top).toBe('30px');
       expect(element.classList).toContain('short');
       expect(element.querySelector('app-word-arc')!.classList).toContain('flat');
+    });
+
+    it('em telas altas, decide pelo tanto que o teclado cobre', async () => {
+      const viewport = Object.assign(new EventTarget(), { height: 932, offsetTop: 0, scale: 1 });
+      vi.stubGlobal('visualViewport', viewport);
+      vi.stubGlobal('innerHeight', 932);
+      await open(entry(1));
+      await has('Escrever');
+      expect(element.classList).not.toContain('short');
+
+      viewport.height = 596;
+      viewport.dispatchEvent(new Event('resize'));
+      await vi.waitFor(() => expect(element.classList).toContain('short'));
+    });
+
+    it('tocar no versículo reabre o teclado que fechou sem tirar o foco', async () => {
+      const viewport = Object.assign(new EventTarget(), { height: 500, offsetTop: 0, scale: 1 });
+      vi.stubGlobal('visualViewport', viewport);
+      vi.stubGlobal('innerHeight', 844);
+      await open(entry(1));
+      await tap('Escrever');
+      await has('Não lembro');
+      const calls: string[] = [];
+      field().addEventListener('blur', () => calls.push('blur'));
+      field().addEventListener('focus', () => calls.push('focus'));
+      const tapVerse = () => element.querySelector<HTMLElement>('app-verse-text')!.click();
+
+      settle();
+      tapVerse();
+      expect(calls).toEqual([]); // aberto: não pisca
+
+      viewport.height = 844;
+      viewport.dispatchEvent(new Event('resize'));
+      tapVerse();
+      expect(calls).toEqual(['blur', 'focus']);
+      tapVerse(); // o teclado ainda está subindo
+      expect(calls).toEqual(['blur', 'focus']);
+      await update();
+      expect(button('Não lembro')).toBeDefined();
     });
 
     it('sem visualViewport usa a altura da folha de estilo', async () => {

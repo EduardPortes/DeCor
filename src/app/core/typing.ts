@@ -8,13 +8,18 @@ export interface Typing {
   tried: string; // a letra errada já perdoada nesta palavra, ou ''
   misses: Miss[];
   slips: number; // letras erradas perdoadas pela segunda chance
+  /** Logo depois de um erro, a letra certa da palavra errada; '' no resto do tempo. */
+  correction: string;
 }
 
 export function startTyping(words: Word[]): Typing {
-  return { words, position: 0, tried: '', misses: [], slips: 0 };
+  return { words, position: 0, tried: '', misses: [], slips: 0, correction: '' };
 }
 
-/** De um trecho com várias letras vale só a primeira; o que não é letra nem número é ignorado. */
+/**
+ * De um trecho com várias letras vale só a primeira; o que não é letra nem número é ignorado.
+ * Logo depois de um erro, também a letra da palavra errada: a pessoa está se corrigindo.
+ */
 export function typeLetter(
   state: Typing,
   letter: string,
@@ -22,11 +27,13 @@ export function typeLetter(
   const typed = plainLetter(letter);
   if (!typed || finished(state)) return { state, outcome: 'ignored' };
 
-  if (typed === plainLetter(firstLetter(state.words[state.position]))) {
+  if (typed === letterOf(state.words[state.position])) {
     return { state: next(state), outcome: 'right' };
   }
+  const after = { ...state, correction: '' };
+  if (typed === state.correction) return { state: after, outcome: 'ignored' };
   if (!state.tried) {
-    return { state: { ...state, tried: typed, slips: state.slips + 1 }, outcome: 'retry' };
+    return { state: { ...after, tried: typed, slips: state.slips + 1 }, outcome: 'retry' };
   }
   return { state: miss(state, 'wrong', state.tried + typed), outcome: 'missed' };
 }
@@ -47,7 +54,7 @@ export function rate(words: number, misses: number): Answer {
 }
 
 function next(state: Typing): Typing {
-  return { ...state, position: state.position + 1, tried: '' };
+  return { ...state, position: state.position + 1, tried: '', correction: '' };
 }
 
 function miss(state: Typing, kind: Miss['kind'], typed: string): Typing {
@@ -57,7 +64,12 @@ function miss(state: Typing, kind: Miss['kind'], typed: string): Typing {
     misses: [...misses, { index, word: words[index].core, kind, typed }],
     // O escorregão desta palavra virou erro: não foi perdoado.
     slips: tried ? slips - 1 : slips,
+    correction: letterOf(words[index]),
   };
+}
+
+function letterOf(word: Word): string {
+  return plainLetter(firstLetter(word));
 }
 
 /** A primeira letra ou número, minúscula e sem acento; '' se não houver. */

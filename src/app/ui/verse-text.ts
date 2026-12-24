@@ -28,7 +28,7 @@ const BLOCK = 2.4;
 /** O versículo como o passo pede. O que está escondido não chega ao HTML. */
 @Component({
   selector: 'app-verse-text',
-  host: { '[style.--size]': 'size()' },
+  host: { '[style.--size]': 'size()', '[class.unfinished]': 'unfinished()' },
   // Um espaço a mais aqui separaria a pontuação da palavra.
   // prettier-ignore
   template: `@for (part of parts(); track $index) {<span class="word" [class.later]="!part.written"
@@ -61,6 +61,10 @@ const BLOCK = 2.4;
       color: var(--tick-start);
       text-decoration: underline dotted 0.09em;
       text-underline-offset: 0.2em;
+    }
+    /* Enquanto se escreve, só a palavra pedida é verde-água. */
+    :host(.unfinished) .missed .core {
+      color: var(--text-dim);
     }
     .gap {
       display: inline-block;
@@ -105,6 +109,11 @@ export class VerseText {
   protected readonly size = computed(() => {
     const count = this.words().length;
     return count <= 20 ? '2rem' : count <= 40 ? '1.625rem' : '1.3125rem';
+  });
+
+  protected readonly unfinished = computed(() => {
+    const writing = this.writing();
+    return writing !== null && writing.position < this.words().length;
   });
 
   protected readonly parts = computed<Part[]>(() => {
