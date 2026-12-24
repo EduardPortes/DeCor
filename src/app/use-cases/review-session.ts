@@ -42,10 +42,20 @@ export class ReviewSession {
 
       const rest = this.queue().slice(1);
       const stillToday = progress.dueOn === null || progress.dueOn <= localDay(now);
-      this.queue.set(stillToday ? requeue(rest, { verse: entry.verse, progress }) : rest);
+      const next = stillToday ? requeue(rest, { verse: entry.verse, progress }) : rest;
+      this.queue.set(await this.withSavedVerse(next));
     } finally {
       this.saving = false;
     }
+  }
+
+  /** O texto do próximo pode ter sido conferido na API depois que a revisão começou. */
+  private async withSavedVerse(queue: Entry[]): Promise<Entry[]> {
+    if (queue.length === 0) return queue;
+    const [head, ...rest] = queue;
+    // A resposta já está gravada: uma falha aqui não pode virar "não consegui salvar".
+    const saved = await this.store.getEntry(head.verse.id).catch(() => null);
+    return saved ? [{ ...head, verse: saved.verse }, ...rest] : queue;
   }
 
   /** O que cada resposta faz com o versículo atual. */

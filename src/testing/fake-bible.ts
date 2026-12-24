@@ -40,6 +40,7 @@ export class FakeBible extends BibleSource {
       },
     };
   }
+  async purgeExpired() {}
   viewed(_source: VerseSource): void {}
 }
 

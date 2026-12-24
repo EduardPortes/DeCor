@@ -9,6 +9,12 @@ export abstract class VerseStore {
   abstract saveEntries(entries: Entry[]): Promise<void>;
   /** Não toca no progresso. */
   abstract saveVerse(verse: Verse): Promise<void>;
+  /**
+   * Lê e grava sem que outra gravação entre no meio. `change` recebe o que está guardado e
+   * devolve o que gravar, ou `null` para não gravar; não é chamada se o versículo não existe ou
+   * foi apagado. Não toca no progresso.
+   */
+  abstract updateVerse(id: string, change: (verse: Verse) => Verse | null): Promise<void>;
   /** Tudo ou nada. */
   abstract recordReview(progress: Progress, review: Review): Promise<void>;
   /** Inclui o próprio instante `iso`. */

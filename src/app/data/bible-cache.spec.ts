@@ -38,6 +38,28 @@ async function savedKeys(name: string): Promise<IDBValidKey[]> {
 }
 
 describe('BibleCache', () => {
+  it('purge abre o banco e apaga os vencidos, também com o app aberto há dias', async () => {
+    const name = newName();
+    await new BibleCache(name).read('velha', loader('a'));
+
+    const cache = new BibleCache(name);
+    vi.setSystemTime(start.getTime() + 30 * day);
+    await cache.purge();
+    expect(await savedKeys(name)).toEqual([]);
+
+    await cache.read('outra', loader('b'));
+    vi.setSystemTime(start.getTime() + 60 * day);
+    await cache.purge();
+    expect(await savedKeys(name)).toEqual([]);
+  });
+
+  it('purge não falha quando o banco não abre', async () => {
+    const name = newName();
+    (await openDB(name, 2)).close();
+
+    await expect(new BibleCache(name).purge()).resolves.toBeUndefined();
+  });
+
   it('carrega uma vez e depois lê do banco, mesmo em outra instância', async () => {
     const name = newName();
     const load = loader('a', 'b');

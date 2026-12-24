@@ -130,6 +130,10 @@ export class ApiBibleSource extends BibleSource {
     );
   }
 
+  purgeExpired(): Promise<void> {
+    return this.cache.purge();
+  }
+
   viewed(source: VerseSource): void {
     this.fums.report(source.fumsToken);
   }

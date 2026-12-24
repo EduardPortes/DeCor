@@ -40,6 +40,39 @@ afterEach(() => {
 });
 
 describe('IndexedDbStore', () => {
+  it('altera um versículo a partir do que está guardado, sem tocar no progresso', async () => {
+    const store = newStore();
+    await store.saveEntries([entry('v1')]);
+
+    await store.updateVerse('v1', (verse) => ({ ...verse, text: `${verse.text} novo` }));
+    await store.updateVerse('v1', () => null);
+
+    expect(await store.getEntry('v1')).toEqual(entry('v1', { text: 'texto de teste novo' }));
+  });
+
+  it('não altera um versículo apagado ou que não existe', async () => {
+    const store = newStore();
+    await store.saveEntries([entry('v1', { deletedAt: at })]);
+    const change = vi.fn(() => entry('v1').verse);
+
+    await store.updateVerse('v1', change);
+    await store.updateVerse('nada', change);
+
+    expect(change).not.toHaveBeenCalled();
+    expect((await store.readAll()).verses).toEqual([entry('v1', { deletedAt: at }).verse]);
+  });
+
+  it('não deixa outra gravação entrar entre ler e alterar', async () => {
+    const store = newStore();
+    await store.saveEntries([entry('v1')]);
+
+    const update = store.updateVerse('v1', (verse) => ({ ...verse, text: 'conferido' }));
+    const erase = store.saveVerse(entry('v1', { deletedAt: at }).verse);
+    await Promise.all([update, erase]);
+
+    expect((await store.readAll()).verses).toEqual([entry('v1', { deletedAt: at }).verse]);
+  });
+
   it('mostra as entradas salvas a outra instância do mesmo banco', async () => {
     const name = newName();
     await new IndexedDbStore(name).saveEntries([entry('v1'), entry('v2')]);

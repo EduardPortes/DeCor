@@ -77,6 +77,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('ApiBibleSource.purgeExpired', () => {
+  it('apaga o que venceu sem usar a rede nem precisar de chave', async () => {
+    const cache = new BibleCache(`bible-source-${++databases}`);
+    const purge = vi.spyOn(cache, 'purge');
+
+    await new ApiBibleSource(new MemoryKeys(null), cache, fums).purgeExpired();
+
+    expect(purge).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('ApiBibleSource.translations', () => {
   it('lista as traduções em português, preferindo os nomes locais', async () => {
     answer([

@@ -52,6 +52,15 @@ export class BibleCache {
     }
   }
 
+  /** Apaga os vencidos agora: o app pode ficar aberto por dias sem reabrir o banco. */
+  async purge(): Promise<void> {
+    try {
+      await purgeExpired(await this.open());
+    } catch {
+      // Banco indisponível: o que venceu também não é lido.
+    }
+  }
+
   private async resolve<T>(key: string, load: () => Promise<T>, fresh: boolean): Promise<T> {
     const owner = this.owner(); // o de quando o pedido começou
     if (!owner) return load();

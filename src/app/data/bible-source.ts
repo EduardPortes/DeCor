@@ -58,6 +58,8 @@ export abstract class BibleSource {
     ref: Reference,
     options?: { fresh?: boolean },
   ): Promise<Passage>;
+  /** Apaga os textos guardados que venceram. Não usa a rede e nunca falha. */
+  abstract purgeExpired(): Promise<void>;
   /** Avisa o FUMS que o texto foi exibido. Nunca falha. */
   abstract viewed(source: VerseSource): void;
 }

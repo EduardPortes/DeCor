@@ -41,6 +41,27 @@ describe('ReviewSession', () => {
     for (const answer of answers) await session.answer(answer, now);
   }
 
+  it('mostra o texto guardado agora quando o versículo aparece de novo', async () => {
+    await store.saveEntries([entry('v1'), entry('v2', 1)]);
+    await session.start(now);
+    await store.updateVerse('v2', (verse) => ({ ...verse, text: 'texto conferido' }));
+    expect(session.current()?.verse.text).toBe('texto de teste');
+
+    await session.answer('byHeart', now);
+
+    expect(session.current()?.verse).toMatchObject({ id: 'v2', text: 'texto conferido' });
+  });
+
+  it('segue com o texto que tinha se não conseguir reler o próximo', async () => {
+    await store.saveEntries([entry('v1'), entry('v2', 1)]);
+    await session.start(now);
+    vi.spyOn(store, 'getEntry').mockRejectedValue(new Error('banco fechado'));
+
+    await session.answer('byHeart', now);
+
+    expect(session.current()?.verse).toEqual(entry('v2', 1).verse);
+  });
+
   it('começa vazia e, sem versículo, ignora respostas', async () => {
     expect(session.current()).toBeNull();
     expect(session.remaining()).toBe(0);

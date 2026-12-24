@@ -59,6 +59,15 @@ export class IndexedDbStore extends VerseStore {
     await (await this.open()).put('verses', verse);
   }
 
+  async updateVerse(id: string, change: (verse: Verse) => Verse | null): Promise<void> {
+    await this.writeAtomically(['verses'], async (tx) => {
+      const verses = tx.objectStore('verses');
+      const saved = await verses.get(id);
+      const next = saved && !saved.deletedAt ? change(saved) : null;
+      if (next) await verses.put(next);
+    });
+  }
+
   async recordReview(progress: Progress, review: Review): Promise<void> {
     await this.writeAtomically(['progress', 'reviews'], async (tx) => {
       await tx.objectStore('progress').put(progress);
