@@ -21,6 +21,7 @@ const STATUS_KINDS: Partial<Record<number, BibleErrorKind>> = {
   403: 'forbidden',
   404: 'not-found',
   429: 'limit',
+  504: 'offline', // sem rede, o service worker responde assim no lugar do `TypeError`
 };
 
 // Só os campos que o app usa.
@@ -79,15 +80,17 @@ export class ApiBibleSource extends BibleSource {
         `${bible(translationId)}/books?include-chapters=true`,
         ({ data }) => {
           const byCode = new Map(data.map((book) => [book.id, book]));
-          return BOOKS.flatMap(({ code }) => {
-            const found = byCode.get(code);
-            if (!found) return [];
-            // Fora ficam os capítulos sem número, como `intro`.
-            const chapters = found.chapters
-              .filter((chapter) => /^\d+$/.test(chapter.number))
-              .map((chapter) => Number(chapter.number));
-            return [{ book: code, chapters }];
-          });
+          return nonEmpty(
+            BOOKS.flatMap(({ code }) => {
+              const found = byCode.get(code);
+              if (!found) return [];
+              // Fora ficam os capítulos sem número, como `intro`.
+              const chapters = found.chapters
+                .filter((chapter) => /^\d+$/.test(chapter.number))
+                .map((chapter) => Number(chapter.number));
+              return [{ book: code, chapters }];
+            }),
+          );
         },
       ),
     );
@@ -98,7 +101,7 @@ export class ApiBibleSource extends BibleSource {
     return this.cache.read(`verses ${translationId} ${chapterId}`, () =>
       this.get<ApiVerse[], number[]>(
         `${bible(translationId)}/chapters/${chapterId}/verses`,
-        ({ data }) => data.flatMap(({ id }) => verseNumbers(id)),
+        ({ data }) => nonEmpty(data.flatMap(({ id }) => verseNumbers(id))),
       ),
     );
   }
@@ -152,7 +155,12 @@ export class ApiBibleSource extends BibleSource {
   }
 
   private async request<T>(path: string): Promise<T> {
-    const key = await this.keys.load();
+    let key: string | null;
+    try {
+      key = await this.keys.load();
+    } catch {
+      throw new BibleError('failed'); // armazenamento bloqueado
+    }
     if (!key) throw new BibleError('no-key');
     let headers: Headers;
     try {
@@ -184,6 +192,12 @@ export class ApiBibleSource extends BibleSource {
 }
 
 const bible = (translationId: string) => `/bibles/${encodeURIComponent(translationId)}`;
+
+/** Uma tradução sem livros ou um capítulo sem versículos não é resposta que sirva. */
+function nonEmpty<T>(list: T[]): T[] {
+  if (list.length === 0) throw new BibleError('failed');
+  return list;
+}
 
 /** 'JHN.3.16' é o 16; 'JHN.3.16-JHN.3.17', unidos pela tradução, são o 16 e o 17. */
 function verseNumbers(id: string): number[] {

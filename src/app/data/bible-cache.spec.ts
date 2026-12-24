@@ -24,7 +24,18 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(start);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+async function savedKeys(name: string): Promise<IDBValidKey[]> {
+  const db = await openDB(name);
+  const keys = await db.getAllKeys('responses');
+  db.close();
+  return keys;
+}
 
 describe('BibleCache', () => {
   it('carrega uma vez e depois lê do banco, mesmo em outra instância', async () => {
@@ -121,5 +132,66 @@ describe('BibleCache', () => {
 
     expect(await cache.read('k', loader('a'))).toBe('a');
     await expect(cache.clear()).resolves.toBeUndefined();
+  });
+
+  it('apaga os vencidos quando o banco é aberto', async () => {
+    const name = newName();
+    await new BibleCache(name).read('velha', loader('a'));
+    vi.setSystemTime(start.getTime() + day);
+    await new BibleCache(name).read('recente', loader('b'));
+
+    vi.setSystemTime(start.getTime() + 30 * day);
+    await new BibleCache(name).read('outra', loader('c'));
+
+    expect(await savedKeys(name)).toEqual(['outra', 'recente']);
+  });
+
+  it('continua lendo quando não consegue apagar os vencidos', async () => {
+    const name = newName();
+    await new BibleCache(name).read('k', loader('a'));
+    vi.spyOn(IDBObjectStore.prototype, 'openCursor').mockImplementation(() => {
+      throw new Error('falhou');
+    });
+
+    expect(await new BibleCache(name).read('k', loader('b'))).toBe('a');
+  });
+
+  it('não lê o que ficou de antes de um clear que não conseguiu apagar', async () => {
+    const name = newName();
+    const cache = new BibleCache(name);
+    await cache.read('k', loader('velha'));
+    vi.spyOn(IDBObjectStore.prototype, 'clear').mockImplementation(() => {
+      throw new Error('falhou');
+    });
+
+    await cache.clear();
+
+    expect(await savedKeys(name)).toEqual(['k']);
+    expect(await new BibleCache(name).read('k', loader('nova'))).toBe('nova');
+  });
+
+  it('não usa o banco quando o localStorage está bloqueado', async () => {
+    const cache = newCache();
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('bloqueado');
+    });
+    const load = loader('a', 'b');
+
+    expect(await cache.read('k', load)).toBe('a');
+    expect(await cache.read('k', load)).toBe('b');
+    await expect(cache.clear()).resolves.toBeUndefined();
+  });
+
+  it('não guarda listas vazias', async () => {
+    const cache = newCache();
+    const load = vi
+      .fn<() => Promise<string[]>>()
+      .mockResolvedValueOnce([])
+      .mockResolvedValue(['a']);
+
+    expect(await cache.read('k', load)).toEqual([]);
+    expect(await cache.read('k', load)).toEqual(['a']);
+    expect(await cache.read('k', load)).toEqual(['a']);
+    expect(load).toHaveBeenCalledTimes(2);
   });
 });

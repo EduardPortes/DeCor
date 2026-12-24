@@ -197,12 +197,45 @@ describe('ApiBibleSource: falhas', () => {
     [429, 'limit'],
     [400, 'failed'],
     [500, 'failed'],
+    [504, 'offline'], // o service worker responde assim quando não há rede
   ] as const)('status %i vira %s e não fica no cache', async (status, kind) => {
     fetchMock.mockImplementation(async () => new Response(KEY, { status }));
     const source = newSource();
 
     await failure(source.translations(), kind);
     await failure(source.translations(), kind);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('armazenamento bloqueado vira failed', async () => {
+    const keys = new MemoryKeys();
+    keys.load = () => Promise.reject(new DOMException('bloqueado', 'SecurityError'));
+
+    await failure(newSource(keys).translations(), 'failed');
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('lista vazia de traduções é resposta válida e não fica no cache', async () => {
+    answer([]);
+    const source = newSource();
+
+    expect(await source.translations()).toEqual([]);
+    expect(await source.translations()).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['books', [], (source: ApiBibleSource) => source.books('t1')],
+    ['books', [{ id: 'TOB', chapters: [] }], (source: ApiBibleSource) => source.books('t1')],
+    ['verses', [], (source: ApiBibleSource) => source.verses('t1', 'JHN', 3)],
+  ])('%s vazio vira failed e não fica no cache', async (_name, data, call) => {
+    answer(data);
+    const source = newSource();
+
+    await failure(call(source), 'failed');
+    await failure(call(source), 'failed');
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

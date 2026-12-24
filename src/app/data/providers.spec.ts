@@ -11,7 +11,8 @@ afterEach(() => {
 
 describe('provideData', () => {
   it('liga a fonte bíblica à chave: trocar ou apagar a chave limpa o cache', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: [] })));
+    const bible = { id: 't1', name: 'Teste', abbreviation: 'T' };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: [bible] })));
     vi.stubGlobal('fetch', fetchMock);
     TestBed.configureTestingModule({ providers: [provideData()] });
     const source = TestBed.inject(BibleSource);
