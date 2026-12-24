@@ -5,6 +5,14 @@ import { ApiKeyStore, BibleError, BibleSource, Translation } from '../data/bible
 export { BibleError };
 export type { Translation };
 
+/** Só os erros da API.Bible têm mensagem em português; para os outros vale `fallback`. */
+export function messageOf(
+  error: unknown,
+  fallback = 'Não consegui carregar. Tente de novo.',
+): string {
+  return error instanceof BibleError ? error.message : fallback;
+}
+
 /** A ligação do aparelho com a API.Bible, pela chave do usuário. */
 @Injectable({ providedIn: 'root' })
 export class Connection {

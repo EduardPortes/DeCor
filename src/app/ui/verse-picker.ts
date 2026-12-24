@@ -338,7 +338,7 @@ export class VersePicker implements OnInit {
   }
 
   protected confirm(selection: Reference): void {
-    this.picked.emit(selection);
+    if (this.settle.ready()) this.picked.emit(selection);
   }
 
   protected close(): void {
@@ -412,6 +412,7 @@ export class VersePicker implements OnInit {
       if (id !== this.latest) return;
       this.loading.set(false);
       show(result);
+      this.settle.changed();
     } catch (error) {
       if (id !== this.latest) return;
       this.loading.set(false);

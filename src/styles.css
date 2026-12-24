@@ -85,6 +85,16 @@ button:disabled {
     max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
 
+/* Brilho verde-água atrás do destaque; o raio cabe na largura da tela, sem borda visível. */
+.glow::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(circle 300px at 50% var(--glow-top, 36%), var(--glow), transparent);
+  pointer-events: none;
+}
+
 .bar {
   display: flex;
   align-items: center;
@@ -170,16 +180,23 @@ a.primary {
 }
 
 .icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   border: 1px solid var(--veil-border);
   border-radius: 50%;
   background: var(--veil);
   font-size: 1.25rem;
 }
 
-.back {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.icon svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-width: 1.75;
 }
 
 .back::before {

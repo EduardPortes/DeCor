@@ -115,6 +115,15 @@ describe('tela Meus versículos', () => {
     expect(element.querySelector('app-credits p')!.textContent).toBe('BT');
   });
 
+  it('só com textos colados não consulta as traduções', async () => {
+    const translations = vi.spyOn(bible, 'translations');
+    await open(entry(1));
+
+    await shows('Ref 1');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(translations).not.toHaveBeenCalled();
+  });
+
   it('vazia tem uma frase e o caminho para Pacotes', async () => {
     await open();
 

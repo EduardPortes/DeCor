@@ -5,18 +5,16 @@ import { parseReference } from '../../core/reference';
 import { creditOf, Credits } from '../../ui/credits';
 import { Settle } from '../../ui/settle';
 import { TranslationSelect } from '../../ui/translation-select';
-import { BibleError, Connection } from '../../use-cases/connection';
+import { Connection, messageOf } from '../../use-cases/connection';
 import { PackCatalog, PackVerse, Passage } from '../../use-cases/pack-catalog';
 import { TranslationChoice } from '../../use-cases/translation-choice';
 import { UsageReport } from '../../use-cases/usage-report';
-
-const LOAD_FAILED = 'Não consegui carregar. Tente de novo.';
 
 @Component({
   selector: 'app-pack',
   imports: [Credits, RouterLink, TranslationSelect],
   providers: [TranslationChoice],
-  host: { class: 'screen' },
+  host: { class: 'screen glow' },
   template: `
     <header class="bar">
       <button type="button" class="icon back" aria-label="Voltar" (click)="leave()"></button>
@@ -105,9 +103,6 @@ const LOAD_FAILED = 'Não consegui carregar. Tente de novo.';
     </footer>
   `,
   styles: `
-    :host {
-      background: radial-gradient(circle 300px at 50% 36%, var(--glow), transparent);
-    }
     ul {
       flex: none;
       margin: 8px 0 0;
@@ -285,9 +280,10 @@ export class PackScreen {
       if (generation !== this.generation) return;
       this.verses.set(verses);
       this.ready.set(true);
-    } catch {
+      this.settle.changed(); // "Adicionar" pode ter tomado o lugar de "Tentar de novo"
+    } catch (error) {
       if (generation !== this.generation) return;
-      this.error.set(LOAD_FAILED);
+      this.error.set(messageOf(error));
       this.broken.set(true);
     }
   }
@@ -297,6 +293,7 @@ export class PackScreen {
     const generation = ++this.generation;
     this.ready.set(false);
     this.done.set(null);
+    this.verses.update((verses) => verses.map((verse) => ({ ...verse, added: false })));
     this.loading.clear();
     this.texts.set(new Map());
     this.failures.set(new Map());
@@ -320,6 +317,7 @@ export class PackScreen {
 
   /** Abre ou fecha o texto; ele só é buscado na primeira vez. */
   protected read(reference: string): void {
+    if (this.choice.saving()) return; // ainda viria na tradução anterior
     this.open.update((open) => toggled(open, reference));
     if (!this.open().has(reference)) return;
     const known = this.texts().get(reference);
@@ -339,8 +337,7 @@ export class PackScreen {
       if (this.open().has(reference)) this.usage.viewed(passage.source);
     } catch (error) {
       if (generation !== this.generation) return;
-      const message = error instanceof BibleError ? error.message : LOAD_FAILED;
-      this.failures.update((failures) => new Map(failures).set(reference, message));
+      this.failures.update((failures) => new Map(failures).set(reference, messageOf(error)));
     }
     this.loading.delete(reference);
   }
@@ -360,9 +357,7 @@ export class PackScreen {
       this.done.set(added);
       this.settle.changed();
     } catch (error) {
-      this.error.set(
-        error instanceof BibleError ? error.message : 'Não consegui salvar. Tente de novo.',
-      );
+      this.error.set(messageOf(error, 'Não consegui salvar. Tente de novo.'));
     } finally {
       this.adding.set(false);
     }

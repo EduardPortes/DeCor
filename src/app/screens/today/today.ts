@@ -15,11 +15,13 @@ interface View {
 @Component({
   selector: 'app-today',
   imports: [TabBar, TickRing],
-  host: { class: 'screen', '(document:visibilitychange)': 'onVisibilityChange()' },
+  host: { class: 'screen glow', '(document:visibilitychange)': 'onVisibilityChange()' },
   template: `
     <header class="bar">
       <h1>Hoje</h1>
-      <button type="button" class="icon" aria-label="Adicionar versículo" (click)="add()">+</button>
+      <button type="button" class="icon" aria-label="Adicionar versículo" (click)="add()">
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 1v16M1 9h16" /></svg>
+      </button>
     </header>
 
     <main class="body">
@@ -58,9 +60,9 @@ interface View {
     <app-tab-bar />
   `,
   styles: `
-    /* Brilho atrás do anel; o raio cabe na largura da tela, sem borda visível. */
+    /* Brilho atrás do anel. */
     :host {
-      background: radial-gradient(circle 300px at 50% 42%, var(--glow), transparent);
+      --glow-top: 42%;
     }
     h1 {
       font-size: 1.75rem;

@@ -262,6 +262,56 @@ describe('tela de um pacote', () => {
     await says('Adicionar 10 versículos');
   });
 
+  it('o segundo toque em "Tentar de novo" não adiciona', async () => {
+    vi.spyOn(store, 'listEntries').mockRejectedValueOnce(new Error('banco fechado'));
+    const add = vi.spyOn(TestBed.inject(PackCatalog), 'add');
+    await open();
+    await says('Tentar de novo');
+    frozen = true;
+    primary().click();
+    await says('Adicionar 10 versículos');
+
+    primary().click();
+    expect(add).not.toHaveBeenCalled();
+
+    clock += 400;
+    primary().click();
+    expect(add).toHaveBeenCalledTimes(1);
+    await shows('10 versículos adicionados');
+  });
+
+  it('não abre um versículo enquanto a troca de tradução é guardada', async () => {
+    const passage = vi.spyOn(bible, 'passage');
+    await open();
+    await says('Adicionar 10 versículos');
+    let finish!: () => void;
+    vi.spyOn(store, 'saveSettings').mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    translate('t2');
+
+    read('João 3:16');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(passage).not.toHaveBeenCalled();
+    expect(row('João 3:16').querySelector('.text')).toBeNull();
+    finish();
+    await says('Adicionar 10 versículos');
+  });
+
+  it('se a lista falha depois da troca, não fica o "Na sua lista" da outra tradução', async () => {
+    await TestBed.inject(Verses).add(
+      [{ reference: 'João 3:16', translation: 'BT', text: 'texto de teste' }],
+      new Date(),
+    );
+    await open();
+    await says('Adicionar 9 versículos');
+    vi.spyOn(store, 'listEntries').mockRejectedValueOnce(new Error('banco fechado'));
+
+    translate('t2');
+
+    await says('Tentar de novo');
+    expect(text()).not.toContain('Na sua lista');
+  });
+
   it('um pacote que não existe leva à lista', async () => {
     await open('nada');
 

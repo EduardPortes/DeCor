@@ -16,7 +16,7 @@ import { Settle } from '../../ui/settle';
 import { TranslationSelect } from '../../ui/translation-select';
 import { VersePicker } from '../../ui/verse-picker';
 import { VerseText } from '../../ui/verse-text';
-import { BibleError, Connection } from '../../use-cases/connection';
+import { Connection, messageOf } from '../../use-cases/connection';
 import { PackCatalog, Passage } from '../../use-cases/pack-catalog';
 import { TranslationChoice } from '../../use-cases/translation-choice';
 import { UsageReport } from '../../use-cases/usage-report';
@@ -28,7 +28,7 @@ type View = 'loading' | 'choice' | 'picker' | 'text' | 'paste' | 'done';
   selector: 'app-add',
   imports: [Credits, RouterLink, TranslationSelect, VersePicker, VerseText],
   providers: [TranslationChoice],
-  host: { class: 'screen' },
+  host: { class: 'screen glow' },
   template: `
     @if (view() === 'picker') {
       <app-verse-picker
@@ -110,7 +110,7 @@ type View = 'loading' | 'choice' | 'picker' | 'text' | 'paste' | 'done';
               Salvar
             </button>
           }
-          <button type="button" class="veiled" [disabled]="saving()" (click)="show('picker')">
+          <button type="button" class="veiled" [disabled]="saving()" (click)="change()">
             Trocar
           </button>
           @if (failure()) {
@@ -163,7 +163,7 @@ type View = 'loading' | 'choice' | 'picker' | 'text' | 'paste' | 'done';
             }
             <button type="submit" class="primary" [disabled]="saving()">Salvar</button>
             @if (reference()) {
-              <button type="button" class="veiled" [disabled]="saving()" (click)="show('picker')">
+              <button type="button" class="veiled" [disabled]="saving()" (click)="change()">
                 Trocar
               </button>
             }
@@ -185,15 +185,6 @@ type View = 'loading' | 'choice' | 'picker' | 'text' | 'paste' | 'done';
     }
   `,
   styles: `
-    /* Brilho atrás do versículo, como na Revisão. */
-    :host::before {
-      content: '';
-      position: fixed;
-      inset: 0;
-      z-index: -1;
-      background: radial-gradient(circle 300px at 50% 36%, var(--glow), transparent);
-      pointer-events: none;
-    }
     form {
       display: flex;
       flex: 1;
@@ -309,9 +300,10 @@ export class AddScreen {
       const [passage] = await Promise.all([this.catalog.passage(reference), this.choice.load()]);
       if (request !== this.latest) return;
       this.passage.set(passage);
+      this.settle.changed(); // "Salvar" pode ter tomado o lugar de "Tentar de novo"
       this.usage.viewed(passage.source);
     } catch (error) {
-      if (request === this.latest) this.failure.set(messageOf(error, LOAD_FAILED));
+      if (request === this.latest) this.failure.set(messageOf(error));
     }
   }
 
@@ -330,6 +322,12 @@ export class AddScreen {
       return;
     }
     if (request === this.latest) await this.loadText();
+  }
+
+  /** Reabre o seletor; o texto que ainda estiver chegando não interessa mais. */
+  protected change(): void {
+    this.discardText();
+    this.show('picker');
   }
 
   /** Sem chave ou sem conseguir abrir o seletor: a referência é digitada. */
@@ -416,11 +414,4 @@ export class AddScreen {
     this.error.set(null);
     return ++this.latest;
   }
-}
-
-const LOAD_FAILED = 'Não consegui carregar. Tente de novo.';
-
-/** Só os erros da API têm mensagem em português; os do banco, não. */
-function messageOf(error: unknown, fallback: string): string {
-  return error instanceof BibleError ? error.message : fallback;
 }

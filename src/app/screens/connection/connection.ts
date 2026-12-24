@@ -6,7 +6,7 @@ import { BibleError, Connection, Translation } from '../../use-cases/connection'
 
 @Component({
   selector: 'app-connection',
-  host: { class: 'screen', '[class.connected]': "view() === 'connected'" },
+  host: { class: 'screen glow', '[class.connected]': "view() === 'connected'" },
   template: `
     <header class="bar">
       <button type="button" class="icon back" aria-label="Voltar" (click)="leave()"></button>
@@ -103,18 +103,15 @@ import { BibleError, Connection, Translation } from '../../use-cases/connection'
   `,
   styles: `
     /* Brilho atrás do campo; ao conectar, o verde do acerto aparece por cima. */
-    :host::before,
+    :host {
+      --glow-top: 30%;
+    }
     :host::after {
       content: '';
       position: fixed;
       inset: 0;
       z-index: -1;
       pointer-events: none;
-    }
-    :host::before {
-      background: radial-gradient(circle 300px at 50% 30%, var(--glow), transparent);
-    }
-    :host::after {
       background: linear-gradient(var(--ok-top), var(--ok-bottom) 65%);
       opacity: 0;
       transition: opacity 400ms;

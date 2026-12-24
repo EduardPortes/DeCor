@@ -10,6 +10,7 @@ import {
 import { Router } from '@angular/router';
 import { Answer, Entry } from '../../core/model';
 import { pickHidden, splitWords, Word } from '../../core/words';
+import { Settle } from '../../ui/settle';
 import { VerseText } from '../../ui/verse-text';
 import { WordArc } from '../../ui/word-arc';
 import { ReviewSession } from '../../use-cases/review-session';
@@ -22,9 +23,6 @@ interface Card {
   hidden: boolean[];
   hints: Record<Answer, string> | null; // preenchido ao revelar
 }
-
-/** Tempo em que o rodapé recém-mudado ignora toques. */
-const SETTLE_MS = 350;
 
 @Component({
   selector: 'app-review',
@@ -196,8 +194,8 @@ export class ReviewScreen {
     { answer: 'byHeart', label: 'De cor' },
   ];
 
-  /** `performance.now()` da última troca dos botões do rodapé. */
-  private footerChangedAt = 0;
+  /** Sem `disabled`, para o rodapé não piscar. */
+  private readonly footer = new Settle(350);
 
   constructor() {
     void this.load();
@@ -215,14 +213,14 @@ export class ReviewScreen {
 
   protected reveal(): void {
     const card = this.card();
-    if (!card || !this.settled()) return;
+    if (!card || !this.footer.ready()) return;
     this.card.set({ ...card, hints: this.session.hints(new Date()) });
     if (card.entry.progress.step > 2) this.usage.viewed(card.entry.verse.source);
-    this.footerChangedAt = performance.now();
+    this.footer.changed();
   }
 
   protected async answer(answer: Answer): Promise<void> {
-    if (this.saving() || !this.settled()) return;
+    if (this.saving() || !this.footer.ready()) return;
     this.saving.set(true);
     this.saveFailed.set(false);
     try {
@@ -233,14 +231,6 @@ export class ReviewScreen {
     } finally {
       this.saving.set(false);
     }
-  }
-
-  /**
-   * O segundo toque de um toque duplo cairia no botão que acabou de aparecer no mesmo lugar.
-   * Sem `disabled`, para o rodapé não piscar.
-   */
-  private settled(): boolean {
-    return performance.now() - this.footerChangedAt >= SETTLE_MS;
   }
 
   protected close(): void {
@@ -263,6 +253,6 @@ export class ReviewScreen {
     if (entry.progress.step <= 2) this.usage.viewed(entry.verse.source);
     const body = this.body()?.nativeElement; // pode não ter sido desenhado ainda
     if (body) body.scrollTop = 0;
-    this.footerChangedAt = performance.now();
+    this.footer.changed();
   }
 }

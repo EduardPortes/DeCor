@@ -3,14 +3,14 @@ import { Router, RouterLink } from '@angular/router';
 import { PACKS } from '../../core/packs';
 import { creditOf, Credits } from '../../ui/credits';
 import { TranslationSelect } from '../../ui/translation-select';
-import { BibleError, Connection } from '../../use-cases/connection';
+import { BibleError, Connection, messageOf } from '../../use-cases/connection';
 import { TranslationChoice } from '../../use-cases/translation-choice';
 
 @Component({
   selector: 'app-packs',
   imports: [Credits, RouterLink, TranslationSelect],
   providers: [TranslationChoice],
-  host: { class: 'screen' },
+  host: { class: 'screen glow' },
   template: `
     <header class="bar">
       <button type="button" class="icon back" aria-label="Voltar" (click)="leave()"></button>
@@ -56,9 +56,6 @@ import { TranslationChoice } from '../../use-cases/translation-choice';
     </footer>
   `,
   styles: `
-    :host {
-      background: radial-gradient(circle 300px at 50% 36%, var(--glow), transparent);
-    }
     /* Reserva o lugar da pílula: a lista não pula quando as traduções chegam. */
     .translation {
       display: flex;
@@ -122,9 +119,7 @@ export class PacksScreen {
         this.error.set(new BibleError('no-translation').message);
       }
     } catch (error) {
-      this.error.set(
-        error instanceof BibleError ? error.message : 'Não consegui carregar. Tente de novo.',
-      );
+      this.error.set(messageOf(error));
     }
   }
 

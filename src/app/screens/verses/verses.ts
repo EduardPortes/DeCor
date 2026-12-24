@@ -21,7 +21,7 @@ interface Row {
 @Component({
   selector: 'app-verses',
   imports: [Credits, RouterLink, TabBar],
-  host: { class: 'screen', '(document:visibilitychange)': 'onVisibilityChange()' },
+  host: { class: 'screen glow', '(document:visibilitychange)': 'onVisibilityChange()' },
   template: `
     <header class="bar">
       <h1>Meus versículos</h1>
@@ -68,9 +68,6 @@ interface Row {
     <app-tab-bar />
   `,
   styles: `
-    :host {
-      background: radial-gradient(circle 300px at 50% 36%, var(--glow), transparent);
-    }
     .bar {
       min-height: 44px;
     }
@@ -152,6 +149,7 @@ export class VersesScreen {
       const today = localDay(new Date());
       this.rows.set(entries.map((entry) => toRow(entry, today)));
       this.credits.set(creditsOf(entries, []));
+      if (!entries.some(({ verse }) => verse.source)) return;
       // Os créditos completos podem depender da rede; a lista não espera por eles.
       const translations = await this.catalog.translations().catch(() => []);
       if (request === this.latest) this.credits.set(creditsOf(entries, translations));

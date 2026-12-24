@@ -163,6 +163,10 @@ describe('VersePicker', () => {
     frozen = true;
     await open();
     await press('João');
+    expect(title()).toBe('Livro');
+
+    clock += 400;
+    await press('João');
     await press('Capítulo 3');
     expect(title()).toBe('João');
 
@@ -175,6 +179,18 @@ describe('VersePicker', () => {
     clock += 400;
     await press('Fechar');
     expect(closed).toBe(1);
+  });
+
+  it('reaberto em uma escolha, não a confirma com o segundo toque de "Trocar"', async () => {
+    frozen = true;
+    await open({ book: 'JHN', chapter: 3, from: 16, to: 16 });
+
+    await press('Usar João 3:16');
+    expect(picked).toEqual([]);
+
+    clock += 400;
+    await press('Usar João 3:16');
+    expect(picked).toHaveLength(1);
   });
 
   it('falha ao carregar os livros avisa e tenta de novo', async () => {

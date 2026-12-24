@@ -173,6 +173,43 @@ describe('tela Adicionar', () => {
       expect(viewed).toHaveBeenCalledTimes(1);
     });
 
+    it('um texto que chega depois de "Trocar" não é avisado nem guardado', async () => {
+      const viewed = vi.spyOn(bible, 'viewed');
+      const late = await bible.passage('t1', { book: 'JHN', chapter: 3, from: 16, to: 16 });
+      let finish!: () => void;
+      vi.spyOn(bible, 'passage').mockReturnValueOnce(
+        new Promise((resolve) => (finish = () => resolve(late))),
+      );
+      await open();
+      await pick(16);
+      await shows('Carregando…');
+      await press('Trocar');
+      await shows('Usar João 3:16');
+
+      finish();
+      await idle();
+
+      expect(viewed).not.toHaveBeenCalled();
+    });
+
+    it('o segundo toque em "Tentar de novo" não salva', async () => {
+      vi.spyOn(bible, 'passage').mockRejectedValueOnce(new BibleError('offline'));
+      await open();
+      await pick(16);
+      await vi.waitFor(() => expect(button('Tentar de novo')).toBeDefined());
+      frozen = true;
+      clock += 400;
+      button('Tentar de novo')!.click();
+
+      await press('Salvar');
+      await idle();
+      expect(await saved()).toEqual([]);
+
+      clock += 400;
+      await press('Salvar');
+      await shows('1 versículo adicionado');
+    });
+
     it('se não consegue guardar a troca, avisa e mantém a tradução anterior', async () => {
       await open();
       await pick(16);
