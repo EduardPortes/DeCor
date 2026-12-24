@@ -13,6 +13,17 @@ Precisa de Node `^22.22.3 || ^24.15.0 || >=26.0.0`. Instale as dependências com
 | Conferir camadas, testes e o build | `npm run check` |
 | Redesenhar os ícones               | `npm run icons` |
 
+## Conectar a API.Bible
+
+Os textos bíblicos vêm da [API.Bible](https://api.bible), com a chave de cada usuário.
+
+1. Crie uma conta em [api.bible](https://api.bible) e copie a chave.
+2. No painel, abra _Plan → Edit Bible Licenses_ e escolha as 3 traduções.
+3. No app, abra _Adicionar → Conectar à API.Bible_, cole a chave e toque em _Testar e salvar_.
+
+A chave fica só no aparelho. **Nunca a coloque no código**, em testes, endereços ou commits: este
+repositório é público.
+
 ## Publicar no GitHub Pages
 
 O repositório é público: o código e a pasta `docs/` ficam visíveis para qualquer pessoa.

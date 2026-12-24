@@ -104,6 +104,41 @@ describe('ApiBibleSource.translations', () => {
   });
 });
 
+describe('ApiBibleSource.checkKey', () => {
+  it('lista com a chave candidata, sem guardá-la e sem usar o cache', async () => {
+    answer([{ id: 't1', name: 'Uma', abbreviation: 'UM' }]);
+    const keys = new MemoryKeys(null);
+    const source = newSource(keys);
+
+    await source.checkKey(KEY);
+    expect(await source.checkKey(KEY)).toEqual([
+      { id: 't1', name: 'Uma', abbreviation: 'UM', copyright: '' },
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get('api-key')).toBe(KEY);
+    expect(String(fetchMock.mock.calls[0][0])).not.toContain(KEY);
+    expect(keys.key).toBeNull();
+  });
+
+  it('usa a candidata mesmo com outra chave salva e a lista dela no cache', async () => {
+    answer([{ id: 't1', name: 'Uma', abbreviation: 'UM' }]);
+    const source = newSource(new MemoryKeys('chave-anterior-de-teste'));
+    await source.translations();
+    fetchMock.mockImplementation(async () => new Response('', { status: 401 }));
+
+    await failure(source.checkKey(KEY), 'invalid-key');
+
+    expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get('api-key')).toBe(KEY);
+  });
+
+  it('chave vazia não chama a rede nem usa a salva', async () => {
+    await failure(newSource().checkKey(''), 'no-key');
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('ApiBibleSource.books', () => {
   it('devolve só os 66 livros, na ordem canônica, sem capítulos sem número', async () => {
     answer([

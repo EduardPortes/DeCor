@@ -1,9 +1,10 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NewVerse, Verses } from '../../use-cases/verses';
 
 @Component({
   selector: 'app-add',
+  imports: [RouterLink],
   host: { class: 'screen' },
   template: `
     <header class="bar">
@@ -23,6 +24,9 @@ import { NewVerse, Verses } from '../../use-cases/verses';
         <label>Referência <input #reference name="reference" autocomplete="off" /></label>
         <label>Tradução <input #translation name="translation" autocomplete="off" /></label>
         <label>Texto <textarea #text name="text" rows="6"></textarea></label>
+        <a class="muted connect" routerLink="/conexao" [queryParams]="{ voltar: 'adicionar' }">
+          Conectar à API.Bible
+        </a>
       </div>
 
       <footer class="actions">
@@ -53,6 +57,12 @@ import { NewVerse, Verses } from '../../use-cases/verses';
       border: 1px solid var(--surface-active);
       border-radius: 12px;
       background: var(--surface);
+    }
+    .connect {
+      flex: none;
+      align-self: center;
+      padding: 12px;
+      line-height: 20px;
     }
   `,
 })

@@ -39,6 +39,8 @@ export class BibleError extends Error {
 export abstract class BibleSource {
   /** Só as em português. */
   abstract translations(): Promise<Translation[]>;
+  /** O mesmo com uma chave ainda não salva, para testá-la: não a guarda nem usa o cache. */
+  abstract checkKey(key: string): Promise<Translation[]>;
   /** Em ordem canônica. */
   abstract books(translationId: string): Promise<{ book: string; chapters: number[] }[]>;
   abstract verses(translationId: string, book: string, chapter: number): Promise<number[]>;

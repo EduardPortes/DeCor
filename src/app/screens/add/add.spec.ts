@@ -124,6 +124,13 @@ describe('tela Adicionar', () => {
     await goesHome();
   });
 
+  it('leva à conexão com a API.Bible, que volta para cá', () => {
+    const link = element.querySelector('a')!;
+
+    expect(link.textContent).toContain('Conectar à API.Bible');
+    expect(link.getAttribute('href')).toBe('/conexao?voltar=adicionar');
+  });
+
   it('o botão Fechar volta para Hoje sem salvar', async () => {
     fillAll();
 

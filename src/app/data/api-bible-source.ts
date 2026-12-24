@@ -60,18 +60,11 @@ export class ApiBibleSource extends BibleSource {
   }
 
   translations(): Promise<Translation[]> {
-    return this.cache.read('translations', () =>
-      this.get<ApiBible[], Translation[]>(
-        '/bibles?language=por&include-full-details=true',
-        ({ data }) =>
-          data.map((bible) => ({
-            id: bible.id,
-            name: bible.nameLocal || bible.name,
-            abbreviation: bible.abbreviationLocal || bible.abbreviation,
-            copyright: plainText(bible.copyright),
-          })),
-      ),
-    );
+    return this.cache.read('translations', () => this.fetchTranslations());
+  }
+
+  checkKey(key: string): Promise<Translation[]> {
+    return this.fetchTranslations(key);
   }
 
   books(translationId: string): Promise<{ book: string; chapters: number[] }[]> {
@@ -141,12 +134,31 @@ export class ApiBibleSource extends BibleSource {
     this.fums.report(source.fumsToken);
   }
 
+  /** Sem `key`, usa a salva. */
+  private fetchTranslations(key?: string): Promise<Translation[]> {
+    return this.get<ApiBible[], Translation[]>(
+      '/bibles?language=por&include-full-details=true',
+      ({ data }) =>
+        data.map((bible) => ({
+          id: bible.id,
+          name: bible.nameLocal || bible.name,
+          abbreviation: bible.abbreviationLocal || bible.abbreviation,
+          copyright: plainText(bible.copyright),
+        })),
+      key,
+    );
+  }
+
   /**
    * Consulta a API e converte a resposta. Nenhum erro original sai daqui: a mensagem dele
    * poderia citar a chave.
    */
-  private async get<D, T>(path: string, convert: (response: ApiResponse<D>) => T): Promise<T> {
-    const response = await this.request<ApiResponse<D>>(path);
+  private async get<D, T>(
+    path: string,
+    convert: (response: ApiResponse<D>) => T,
+    key?: string,
+  ): Promise<T> {
+    const response = await this.request<ApiResponse<D>>(path, key);
     try {
       return convert(response);
     } catch {
@@ -154,10 +166,10 @@ export class ApiBibleSource extends BibleSource {
     }
   }
 
-  private async request<T>(path: string): Promise<T> {
+  private async request<T>(path: string, candidate?: string): Promise<T> {
     let key: string | null;
     try {
-      key = await this.keys.load();
+      key = candidate ?? (await this.keys.load());
     } catch {
       throw new BibleError('failed'); // armazenamento bloqueado
     }
