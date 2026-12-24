@@ -1,5 +1,5 @@
 import { Answer, Miss } from './model';
-import { firstLetter, Word } from './words';
+import { firstLetter, lettersIn, Word } from './words';
 
 /** Um versículo sendo escrito pela primeira letra de cada palavra. */
 export interface Typing {
@@ -62,5 +62,5 @@ function miss(state: Typing, kind: Miss['kind'], typed: string): Typing {
 
 /** A primeira letra ou número, minúscula e sem acento; '' se não houver. */
 function plainLetter(text: string): string {
-  return /[\p{L}\p{N}]/u.exec(text.toLowerCase().normalize('NFD'))?.[0] ?? '';
+  return lettersIn(text.toLowerCase().normalize('NFD'))[0] ?? '';
 }

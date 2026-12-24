@@ -30,7 +30,7 @@ describe('typeLetter', () => {
     }
   });
 
-  it.each(['', ' ', '\n', ',', '“', '´', '\u0301', '🙂'])('ignora %j', (letter) => {
+  it.each(['', ' ', '\n', ',', '“', '´', 'ˆ', 'ʼ', '\u0301', '🙂'])('ignora %j', (letter) => {
     const state = start('casa azul');
     expect(typeLetter(state, letter)).toEqual({ state, outcome: 'ignored' });
   });

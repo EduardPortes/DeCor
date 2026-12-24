@@ -1,19 +1,39 @@
 import { Component, computed, input } from '@angular/core';
 
-const FIRST_ANGLE = 158;
-const LAST_ANGLE = 22;
-const OUTER_LIT = 190;
-const OUTER_OFF = 178;
-const INNER = 156;
+interface Shape {
+  viewBox: string;
+  first: number; // ângulo da primeira marca, em graus
+  last: number;
+  inner: number; // raio onde as marcas começam
+  off: number; // raio onde terminam as apagadas
+  lit: number; // raio onde terminam as acesas
+}
+
+const ROUND: Shape = {
+  viewBox: '-178 -190 356 136',
+  first: 158,
+  last: 22,
+  inner: 156,
+  off: 178,
+  lit: 190,
+};
+/** Mais aberto e baixo, para quando o teclado ocupa metade da tela. */
+const FLAT: Shape = {
+  viewBox: '-168 -402 336 58',
+  first: 114,
+  last: 66,
+  inner: 378,
+  off: 392,
+  lit: 400,
+};
 const MAX_WIDTH = 5;
-/** Atraso da última marca; com os 150 ms da transição, acende tudo em 400 ms. */
-const SPREAD_MS = 250;
 
 /** Arco com uma marca por palavra. O que for projetado fica sob o alto do arco. */
 @Component({
   selector: 'app-word-arc',
+  host: { '[class.flat]': 'flat()' },
   template: `
-    <svg viewBox="-178 -190 356 136" aria-hidden="true">
+    <svg [attr.viewBox]="shape().viewBox" aria-hidden="true">
       @for (tick of ticks(); track $index) {
         <svg:g class="tick" [class.lit]="tick.lit">
           <svg:line
@@ -31,7 +51,6 @@ const SPREAD_MS = 250;
             [attr.x2]="tick.onX"
             [attr.y2]="tick.onY"
             [attr.stroke-width]="tick.width"
-            [style.transition-delay]="tick.delay"
           />
         </svg:g>
       }
@@ -72,6 +91,12 @@ const SPREAD_MS = 250;
       transform: translateY(-50%);
       text-align: center;
     }
+    /* Baixo demais para guardar o texto: ele começa dentro do arco e segue para baixo. */
+    :host(.flat) .under {
+      position: static;
+      margin-top: -24px;
+      transform: none;
+    }
     @media (prefers-reduced-motion: reduce) {
       line {
         transition: none;
@@ -83,28 +108,32 @@ export class WordArc {
   /** Uma por palavra, na ordem de leitura. */
   readonly lit = input.required<boolean[]>();
 
+  readonly flat = input(false);
+
+  protected readonly shape = computed(() => (this.flat() ? FLAT : ROUND));
+
   protected readonly ticks = computed(() => {
     const lit = this.lit();
+    const { first, last, inner, off, lit: outer } = this.shape();
     const gaps = lit.length - 1;
-    const step = gaps > 0 ? (FIRST_ANGLE - LAST_ANGLE) / gaps : 0;
+    const step = gaps > 0 ? (first - last) / gaps : 0;
     // Metade do espaço entre marcas, medido onde elas ficam mais juntas.
-    const width = gaps > 0 ? Math.min(MAX_WIDTH, (INNER * step * Math.PI) / 360) : MAX_WIDTH;
+    const width = gaps > 0 ? Math.min(MAX_WIDTH, (inner * step * Math.PI) / 360) : MAX_WIDTH;
 
     return lit.map((on, i) => {
-      const angle = ((gaps > 0 ? FIRST_ANGLE - i * step : 90) * Math.PI) / 180;
+      const angle = ((gaps > 0 ? first - i * step : 90) * Math.PI) / 180;
       const x = (radius: number) => Math.cos(angle) * radius;
       const y = (radius: number) => -Math.sin(angle) * radius;
       // As pontas redondas somam meia espessura em cada lado.
       return {
         lit: on,
         width,
-        x1: x(INNER + width / 2),
-        y1: y(INNER + width / 2),
-        onX: x(OUTER_LIT - width / 2),
-        onY: y(OUTER_LIT - width / 2),
-        offX: x(OUTER_OFF - width / 2),
-        offY: y(OUTER_OFF - width / 2),
-        delay: on && gaps > 0 ? `${Math.round((i * SPREAD_MS) / gaps)}ms` : '0ms',
+        x1: x(inner + width / 2),
+        y1: y(inner + width / 2),
+        onX: x(outer - width / 2),
+        onY: y(outer - width / 2),
+        offX: x(off - width / 2),
+        offY: y(off - width / 2),
       };
     });
   });

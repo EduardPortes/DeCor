@@ -42,8 +42,14 @@ export class ReviewSession {
    * `advance` devolve o mesmo resultado sem gravar de novo; se a gravação falhar, dá para repetir.
    */
   async finish(attempt: Attempt, now: Date): Promise<{ answer: Answer; next: string }> {
-    const result = rate(attempt.words, attempt.misses.length);
-    const { answer, next } = await this.record(result, now, attempt);
+    if (!this.recorded) {
+      const recorded = this.save(attempt, now);
+      this.recorded = recorded;
+      recorded.catch(() => {
+        if (this.recorded === recorded) this.recorded = null;
+      });
+    }
+    const { answer, next } = await this.recorded;
     return { answer, next };
   }
 
@@ -65,29 +71,12 @@ export class ReviewSession {
       .map(({ index }) => index);
   }
 
-  /** Resposta sem medição, da tela antiga. A tela de escrita usa `finish` e `advance`. */
-  async answer(answer: Answer, now: Date): Promise<void> {
-    if (this.recorded || !this.current()) return;
-    await this.record(answer, now);
-    await this.advance();
-  }
-
-  private record(answer: Answer, now: Date, attempt?: Attempt): Promise<Recorded> {
-    if (!this.recorded) {
-      const recorded = this.save(answer, now, attempt);
-      this.recorded = recorded;
-      recorded.catch(() => {
-        if (this.recorded === recorded) this.recorded = null;
-      });
-    }
-    return this.recorded;
-  }
-
-  private async save(answer: Answer, now: Date, attempt?: Attempt): Promise<Recorded> {
+  private async save(attempt: Attempt, now: Date): Promise<Recorded> {
     const entry = this.current();
     if (!this.memorizer || !entry) throw new Error('Não há versículo em revisão.');
 
     const { step } = entry.progress;
+    const answer = rate(attempt.words, attempt.misses.length);
     const progress = this.memorizer.answer(entry.progress, answer, now);
     const review: Review = {
       id: crypto.randomUUID(),
@@ -95,7 +84,7 @@ export class ReviewSession {
       step,
       answer,
       at: now.toISOString(),
-      ...(attempt && { attempt }),
+      attempt,
     };
     await this.store.recordReview(progress, review);
 
@@ -133,12 +122,5 @@ export class ReviewSession {
     // A resposta já está gravada: uma falha aqui não pode virar "não consegui salvar".
     const saved = await this.store.getEntry(head.verse.id).catch(() => null);
     return saved ? [{ ...head, verse: saved.verse }, ...rest] : queue;
-  }
-
-  /** O que cada resposta faz com o versículo atual. */
-  hints(now: Date): Record<Answer, string> {
-    const entry = this.current();
-    if (!this.memorizer || !entry) throw new Error('Não há versículo em revisão.');
-    return this.memorizer.hints(entry.progress, now);
   }
 }

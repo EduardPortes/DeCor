@@ -4,7 +4,6 @@ import { Answer, MemoryState, Progress, Step } from './model';
 
 export interface Memorizer {
   answer(progress: Progress, answer: Answer, now: Date): Progress;
-  hints(progress: Progress, now: Date): Record<Answer, string>;
 }
 
 export const STEP_NAMES: Record<Step, string> = { 1: 'Escrever', 2: 'Completar', 3: 'De cor' };
@@ -64,17 +63,6 @@ export async function createMemorizer(): Promise<Memorizer> {
         memory,
         updatedAt,
       };
-    },
-
-    hints(progress, now) {
-      if (progress.step === 1) {
-        return { forgot: 'avança', effort: 'avança', byHeart: 'avança' };
-      }
-      if (progress.step === 2) {
-        return { forgot: 'volta um passo', effort: 'repete', byHeart: 'avança' };
-      }
-      const hint = (answer: Answer) => describeDays(recite(progress, answer, now).days);
-      return { forgot: hint('forgot'), effort: hint('effort'), byHeart: hint('byHeart') };
     },
   };
 }

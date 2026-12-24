@@ -37,8 +37,17 @@ describe('ReviewSession', () => {
 
   const reviews = async () => (await store.readAll()).reviews;
 
-  async function answerAll(...answers: Answer[]): Promise<void> {
-    for (const answer of answers) await session.answer(answer, now);
+  /** Escreve o versículo atual ("texto de teste") com o resultado pedido e passa ao próximo. */
+  async function respond(answer: Answer, at = now): Promise<void> {
+    const wrong = { byHeart: [], effort: ['texto'], forgot: ['texto', 'de', 'teste'] }[answer];
+    const misses = wrong.map((word, index): Miss => ({
+      index,
+      word,
+      kind: 'forgotten',
+      typed: '',
+    }));
+    await session.finish({ words: 3, misses, slips: 0, seconds: 7 }, at);
+    await session.advance();
   }
 
   it('mostra o texto guardado agora quando o versículo aparece de novo', async () => {
@@ -47,7 +56,7 @@ describe('ReviewSession', () => {
     await store.updateVerse('v2', (verse) => ({ ...verse, text: 'texto conferido' }));
     expect(session.current()?.verse.text).toBe('texto de teste');
 
-    await session.answer('byHeart', now);
+    await respond('byHeart');
 
     expect(session.current()?.verse).toMatchObject({ id: 'v2', text: 'texto conferido' });
   });
@@ -57,21 +66,9 @@ describe('ReviewSession', () => {
     await session.start(now);
     vi.spyOn(store, 'getEntry').mockRejectedValue(new Error('banco fechado'));
 
-    await session.answer('byHeart', now);
+    await respond('byHeart');
 
     expect(session.current()?.verse).toEqual(entry('v2', 1).verse);
-  });
-
-  it('começa vazia e, sem versículo, ignora respostas', async () => {
-    expect(session.current()).toBeNull();
-    expect(session.remaining()).toBe(0);
-    await session.start(now);
-    const save = vi.spyOn(store, 'recordReview');
-
-    await session.answer('byHeart', now);
-
-    expect(save).not.toHaveBeenCalled();
-    expect(() => session.hints(now)).toThrow('Não há versículo em revisão.');
   });
 
   it('leva um versículo novo até o fim com três respostas de cor', async () => {
@@ -80,7 +77,7 @@ describe('ReviewSession', () => {
     expect(session.current()).toEqual(entry('v1'));
     expect(session.remaining()).toBe(1);
 
-    await answerAll('byHeart', 'byHeart', 'byHeart');
+    for (let step = 1; step <= 3; step++) await respond('byHeart');
 
     expect(session.current()).toBeNull();
     expect(session.remaining()).toBe(0);
@@ -93,7 +90,8 @@ describe('ReviewSession', () => {
   it('retoma no passo 3 quando recriada após duas respostas', async () => {
     await store.saveEntries([entry('v1')]);
     await session.start(now);
-    await answerAll('byHeart', 'byHeart');
+    await respond('byHeart');
+    await respond('byHeart');
 
     const again = TestBed.runInInjectionContext(() => new ReviewSession());
     await again.start(now);
@@ -105,7 +103,7 @@ describe('ReviewSession', () => {
     await store.saveEntries([entry('v1', 0, { step: 3 })]);
     await session.start(now);
 
-    await session.answer('forgot', now);
+    await respond('forgot');
 
     expect(session.current()?.progress).toMatchObject({ step: 2, dueOn: '2026-12-23' });
     expect(session.remaining()).toBe(1);
@@ -118,43 +116,11 @@ describe('ReviewSession', () => {
 
     for (let i = 0; i < 4; i++) {
       seen.push(session.current()!.verse.id);
-      await session.answer('effort', now);
+      await respond('effort');
     }
 
     expect(seen).toEqual(['a', 'b', 'c', 'a']);
     expect(session.remaining()).toBe(4);
-  });
-
-  it('dá as dicas do versículo atual', async () => {
-    await store.saveEntries([entry('v1', 0, { step: 3 })]);
-    await session.start(now);
-
-    expect(session.hints(now)).toEqual({ forgot: 'hoje', effort: 'amanhã', byHeart: 'amanhã' });
-  });
-
-  it('grava uma revisão só no toque duplo', async () => {
-    await store.saveEntries([entry('v1')]);
-    await session.start(now);
-
-    await Promise.all([session.answer('byHeart', now), session.answer('byHeart', now)]);
-
-    expect(await reviews()).toHaveLength(1);
-    expect(session.current()?.progress.step).toBe(2);
-  });
-
-  it('não muda quando a gravação falha e aceita nova tentativa', async () => {
-    await store.saveEntries([entry('v1')]);
-    await session.start(now);
-    vi.spyOn(store, 'recordReview').mockRejectedValueOnce(new Error('sem espaço'));
-
-    await expect(session.answer('byHeart', now)).rejects.toThrow('sem espaço');
-    expect(session.current()).toEqual(entry('v1'));
-    expect(session.remaining()).toBe(1);
-
-    await session.answer('byHeart', now);
-
-    expect(session.current()?.progress.step).toBe(2);
-    expect(await reviews()).toHaveLength(1);
   });
 
   describe('finish e advance', () => {
@@ -295,6 +261,8 @@ describe('ReviewSession', () => {
     });
 
     it('sem versículo, finish e hardWords não gravam nem inventam nada', async () => {
+      expect(session.current()).toBeNull();
+      expect(session.remaining()).toBe(0);
       await session.start(now);
       await expect(session.finish(perfect, now)).rejects.toThrow('Não há versículo em revisão.');
       expect(await session.hardWords()).toEqual([]);
@@ -309,7 +277,10 @@ describe('ReviewSession', () => {
       await session.advance();
       await session.finish(attempt([miss(1, 'de'), miss(2, 'teste')]), new Date(+now + 1000));
       await session.advance();
-      await session.answer('effort', new Date(+now + 2000));
+      // Uma resposta da versão antiga, sem medição.
+      const at = new Date(+now + 2000).toISOString();
+      const old = { id: 'antiga', verseId: 'v1', step: 2, answer: 'effort', at } as const;
+      await store.recordReview(session.current()!.progress, old);
 
       expect(await session.hardWords()).toEqual([1, 2]);
     });

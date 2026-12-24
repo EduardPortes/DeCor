@@ -1,7 +1,8 @@
 # DeCor
 
 App instalável no iPhone para memorizar versículos da Bíblia: todo dia ele mostra os que estão
-prestes a ser esquecidos e faz você dizê-los de memória.
+prestes a ser esquecidos e faz você escrevê-los de memória, digitando a primeira
+letra de cada palavra.
 
 Precisa de Node `^22.22.3 || ^24.15.0 || >=26.0.0`. Instale as dependências com `npm install`.
 

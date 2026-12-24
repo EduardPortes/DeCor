@@ -28,6 +28,18 @@ function entry(step: Step, id = 'v1', second = 0): Entry {
   };
 }
 
+const source = {
+  translationId: 't1',
+  passageId: 'p1',
+  fumsToken: 'fums-de-teste',
+  checkedAt: now.toISOString(),
+};
+
+function setVisibility(state: 'visible' | 'hidden'): void {
+  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+
 describe('tela Revisão', () => {
   let store: IndexedDbStore;
   let element: HTMLElement;
@@ -39,7 +51,7 @@ describe('tela Revisão', () => {
     vi.setSystemTime(now);
     clock = 1000;
     vi.spyOn(performance, 'now').mockImplementation(() => clock);
-    // Sem sorteio: as lacunas do passo 2 são sempre as primeiras palavras.
+    // Sem sorteio: as lacunas do passo 2 são sempre as primeiras palavras, salvo as difíceis.
     vi.spyOn(Math, 'random').mockReturnValue(0.99);
     store = new IndexedDbStore(`decor-revisao-${crypto.randomUUID()}`);
     bible = new FakeBible();
@@ -53,6 +65,7 @@ describe('tela Revisão', () => {
   });
 
   afterEach(() => {
+    setVisibility('visible');
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -63,388 +76,643 @@ describe('tela Revisão', () => {
     element = harness.routeNativeElement!;
   }
 
-  const text = () => element.textContent!.replace(/\s+/g, ' ').trim();
-  const verse = () =>
-    element.querySelector('app-verse-text')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const plain = (node: Element | null | undefined) =>
+    node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const text = () => plain(element);
+  const verse = () => plain(element.querySelector('app-verse-text'));
+  const caption = () => [...element.querySelectorAll('.caption p')].map(plain).join(' ').trim();
+  const alert = () => plain(element.querySelector('footer [role="alert"]'));
   const gaps = () => element.querySelectorAll('[aria-label="palavra escondida"]');
-  const shows = (expected: string) => vi.waitFor(() => expect(text()).toContain(expected));
-  const button = (name: string) =>
-    [...element.querySelectorAll('button')].find(
-      (item) =>
-        (item.getAttribute('aria-label') ??
-          (item.querySelector('strong') ?? item).textContent!.trim()) === name,
-    );
-  /** Toca no botão assim que ele existe, sem deixar o tempo passar. */
-  const tapAtOnce = async (name: string) => {
-    await vi.waitFor(() => expect(button(name)).toBeDefined());
-    button(name)!.click();
-  };
-  /** Passa a janela em que o rodapé recém-mudado ignora toques. */
-  const settle = () => (clock += 350);
-  const click = async (name: string) => {
-    await vi.waitFor(() => expect(button(name)).toBeDefined());
-    settle();
-    button(name)!.click();
-  };
-  const idle = () => new Promise((resolve) => setTimeout(resolve, 20));
-  const answers = () => [...element.querySelectorAll<HTMLButtonElement>('.answers button')];
-  const url = () => TestBed.inject(Router).url;
-  const goesHome = () => vi.waitFor(() => expect(url()).toBe('/'));
-
-  it('passo 1 mostra o texto completo e "Continuar", que avança', async () => {
-    await open(entry(1));
-
-    await shows('Continuar');
-    expect(text()).toContain('Ref v1');
-    expect(verse()).toBe(verseText);
-    expect(button('Revelar')).toBeUndefined();
-
-    await click('Continuar');
-
-    await shows('Revelar');
-    expect((await store.readAll()).reviews).toMatchObject([{ step: 1, answer: 'byHeart' }]);
-  });
-
-  it('avisa a exibição uma vez por cartão, só quando o texto aparece', async () => {
-    const viewed = vi.spyOn(bible, 'viewed');
-    const source = {
-      translationId: 't1',
-      passageId: 'p1',
-      fumsToken: 'fums-de-teste',
-      checkedAt: now.toISOString(),
-    };
-    const first = entry(2, 'v1', 1);
-    const second = entry(3, 'v2', 2);
-    first.verse.source = source;
-    second.verse.source = { ...source, passageId: 'p2' };
-    await open(first, second);
-
-    await shows('Revelar');
-    expect(viewed.mock.calls).toEqual([[source]]);
-    await click('Revelar');
-    await click('De cor');
-    await shows('Ref v2');
-    await vi.waitFor(() => expect(button('Revelar')).toBeDefined());
-    expect(viewed).toHaveBeenCalledTimes(1);
-
-    await click('Revelar');
-    expect(viewed.mock.calls[1]).toEqual([second.verse.source]);
-    expect(viewed).toHaveBeenCalledTimes(2);
-  });
-
-  it('uma falha ao avisar não atrapalha a revisão', async () => {
-    vi.spyOn(bible, 'viewed').mockImplementation(() => {
-      throw new Error('sem rede');
-    });
-    const shown = entry(1);
-    shown.verse.source = { translationId: 't1', passageId: 'p', fumsToken: 'f', checkedAt: '' };
-    await open(shown);
-
-    await shows('Continuar');
-    expect(verse()).toBe(verseText);
-  });
-
-  it('passo 2 mostra lacunas com a pontuação visível', async () => {
-    await open(entry(2));
-
-    await shows('Revelar');
-    expect(gaps()).toHaveLength(2);
-    expect(verse()).toBe('“ , terceira quarta.”');
-    expect(element.innerHTML).not.toContain('Quinta');
-  });
-
-  it('passo 3 mostra só a referência', async () => {
-    await open(entry(3));
-
-    await shows('Revelar');
-    expect(text()).toContain('Ref v1');
-    expect(verse()).toBe('');
-    for (const piece of ['uinta', 'egunda', 'erceira', 'uarta', '“', '”']) {
-      expect(element.innerHTML).not.toContain(piece);
-    }
-  });
-
-  it('revelar mostra o texto, a pergunta e as três respostas com dicas', async () => {
-    await open(entry(2));
-
-    await click('Revelar');
-
-    await shows('Como foi?');
-    expect(verse()).toBe(verseText);
-    expect(gaps()).toHaveLength(0);
-    expect(answers().map((item) => item.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
-      'Esqueci volta um passo',
-      'Com esforço repete',
-      'De cor avança',
-    ]);
-    expect(button('Revelar')).toBeUndefined();
-  });
-
-  it('cada apresentação começa escondida e com lacunas novas, mesmo no mesmo passo', async () => {
-    await open(entry(2));
-    await shows('Revelar');
-    expect(verse()).toBe('“ , terceira quarta.”');
-    await click('Revelar');
-    await shows('Como foi?');
-
-    vi.mocked(Math.random).mockReturnValue(0);
-    settle();
-    answers()[1].click(); // Com esforço
-
-    await shows('Revelar');
-    expect(text()).not.toContain('Como foi?');
-    expect(verse()).toBe('“Quinta , quarta.”');
-  });
-
-  it('desativa as respostas enquanto grava e conta um toque só', async () => {
-    await open(entry(3));
-    await click('Revelar');
-    await shows('Como foi?');
-    let finish!: () => void;
-    const save = vi
-      .spyOn(store, 'recordReview')
-      .mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
-
-    settle();
-    answers()[2].click();
-    answers()[2].click();
-
-    await vi.waitFor(() => expect(answers().every((item) => item.disabled)).toBe(true));
-    expect(save).toHaveBeenCalledTimes(1);
-    finish();
-    await goesHome();
-  });
-
-  it('falha ao gravar avisa, mantém os três botões e permite tentar de novo', async () => {
-    await open(entry(3));
-    await click('Revelar');
-    await shows('Como foi?');
-    vi.spyOn(store, 'recordReview').mockRejectedValueOnce(new Error('sem espaço'));
-
-    await click('De cor');
-
-    await shows('Não consegui salvar. Tente de novo.');
-    expect(answers()).toHaveLength(3);
-    expect(answers().some((item) => item.disabled)).toBe(false);
-    expect(verse()).toBe(verseText);
-    expect(url()).toBe('/revisao');
-
-    await click('De cor');
-    await goesHome();
-  });
-
-  it('ignora toques até 350 ms depois da primeira apresentação', async () => {
-    await open(entry(1));
-    const save = vi.spyOn(store, 'recordReview');
-    await shows('Continuar');
-
-    clock += 349;
-    button('Continuar')!.click();
-    expect(save).not.toHaveBeenCalled();
-    expect(button('Continuar')!.disabled).toBe(false);
-
-    clock += 1;
-    button('Continuar')!.click();
-    expect(save).toHaveBeenCalledTimes(1);
-  });
-
-  it('toque duplo em "Revelar" não responde', async () => {
-    await open(entry(2));
-    const save = vi.spyOn(store, 'recordReview');
-    await click('Revelar');
-    await shows('Como foi?');
-
-    clock += 300;
-    answers()[1].click();
-
-    expect(save).not.toHaveBeenCalled();
-    expect(answers().some((item) => item.disabled)).toBe(false);
-
-    clock += 50;
-    answers()[1].click();
-    expect(save).toHaveBeenCalledTimes(1);
-  });
-
-  it('toque duplo em "De cor" não aperta o "Continuar" do próximo', async () => {
-    await open(entry(3, 'a', 1), entry(1, 'b', 2));
-    await click('Revelar');
-    await click('De cor');
-    await shows('Ref b');
-    const save = vi.spyOn(store, 'recordReview');
-
-    await tapAtOnce('Continuar');
-    await idle();
-    expect(save).not.toHaveBeenCalled();
-
-    await click('Continuar');
-    expect(save).toHaveBeenCalledTimes(1);
-  });
-
-  it('toque duplo em "De cor" não revela o próximo', async () => {
-    await open(entry(3, 'a', 1), entry(2, 'b', 2));
-    await click('Revelar');
-    await click('De cor');
-    await shows('Ref b');
-
-    await tapAtOnce('Revelar');
-    await idle();
-    expect(text()).not.toContain('Como foi?');
-
-    await click('Revelar');
-    await shows('Como foi?');
-  });
-
-  it('começa a sessão uma vez só por visita', async () => {
-    const start = vi.spyOn(ReviewSession.prototype, 'start');
-    await open(entry(1, 'a', 1), entry(1, 'b', 2));
-    await click('Continuar');
-    await shows('Ref b');
-
-    expect(start).toHaveBeenCalledTimes(1);
-  });
-
-  it('volta para Hoje quando a sessão acaba', async () => {
-    await open(entry(1));
-    await click('Continuar');
-    await click('Revelar');
-    await click('Esqueci'); // passo 2 → 1
-    await click('Continuar');
-    for (let step = 2; step <= 3; step++) {
-      await click('Revelar');
-      await click('De cor');
-    }
-
-    await goesHome();
-  });
-
-  it('sem nada a revisar volta para Hoje', async () => {
-    await open();
-
-    await goesHome();
-  });
-
-  it('o botão Fechar volta para Hoje', async () => {
-    await open(entry(1));
-
-    await click('Fechar');
-
-    await goesHome();
-  });
-
+  const current = () => element.querySelector('[aria-current]');
+  const missed = () => [...element.querySelectorAll('.missed')].map(plain);
   const lit = () =>
     [...element.querySelectorAll('app-word-arc .tick')].map((tick) =>
       tick.classList.contains('lit'),
     );
-  const caption = () => element.querySelector('.caption')?.textContent?.trim();
-  const fontSize = () => element.querySelector<HTMLElement>('app-verse-text')!.style.fontSize;
+  const field = () => element.querySelector('input')!;
+  const button = (name: string) =>
+    [...element.querySelectorAll('button')].find(
+      (item) => (item.getAttribute('aria-label') ?? plain(item)) === name,
+    );
+  const has = (name: string) => vi.waitFor(() => expect(button(name)).toBeDefined());
+  const captioned = (expected: string) => vi.waitFor(() => expect(caption()).toBe(expected));
+  /** Passa a janela em que o rodapé recém-mudado ignora toques. */
+  const settle = () => (clock += 350);
+  const tap = async (name: string) => {
+    await has(name);
+    settle();
+    button(name)!.click();
+  };
+  const update = () => new Promise((resolve) => setTimeout(resolve, 20));
+  /** Como o teclado do telefone: só o evento `input`, uma letra por vez. */
+  const type = async (letters: string) => {
+    for (const letter of letters) {
+      field().value += letter;
+      field().dispatchEvent(new InputEvent('input', { data: letter }));
+    }
+    await update();
+  };
+  const pressReturn = (init: KeyboardEventInit = {}) =>
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ...init }));
+  const url = () => TestBed.inject(Router).url;
+  const goesHome = () => vi.waitFor(() => expect(url()).toBe('/'));
+  const reviews = async () => (await store.readAll()).reviews;
+  const LETTERS = 'qstq'; // Quinta segunda, terceira quarta
 
-  it.each([
-    [1, 'Leia em voz alta', [true, true, true, true]],
-    [2, '2 de 4 palavras visíveis', [false, false, true, true]],
-    [3, 'Só a referência', [false, false, false, false]],
-  ] as const)('passo %s: legenda e arco antes de revelar', async (step, expected, ticks) => {
-    await open(entry(step));
-
-    await vi.waitFor(() => expect(caption()).toBe(expected));
-    expect(lit()).toEqual(ticks);
-  });
-
-  it('ao revelar, o arco acende, a pergunta aparece e o fundo muda', async () => {
-    await open(entry(3));
-    await shows('Revelar');
-    const screen = element;
-    expect(screen.classList).not.toContain('revealed');
-
-    await click('Revelar');
-
-    await vi.waitFor(() => expect(caption()).toBe('Como foi?'));
-    expect(lit()).toEqual([true, true, true, true]);
-    expect(screen.classList).toContain('revealed');
-  });
-
-  it('com uma palavra só, a legenda do passo 2 fica no singular', async () => {
-    const single = entry(2);
-    await open({ ...single, verse: { ...single.verse, text: 'Alegrai-vos.' } });
-
-    await vi.waitFor(() => expect(caption()).toBe('0 de 1 palavra visível'));
-  });
-
-  it.each([
-    [20, '2rem'],
-    [21, '1.625rem'],
-    [40, '1.625rem'],
-    [41, '1.3125rem'],
-  ])('com %s palavras o versículo usa %s', async (count, size) => {
-    const long = entry(1);
-    await open({ ...long, verse: { ...long.verse, text: Array(count).fill('la').join(' ') } });
-
-    await shows('Continuar');
-    expect(fontSize()).toBe(size);
-  });
-
-  it('cada cartão novo começa no topo', async () => {
-    await open(entry(1, 'a', 1), entry(1, 'b', 2));
-    await shows('Ref a');
-    const body = element.querySelector('main')!;
-    Object.defineProperty(body, 'scrollTop', { value: 120, writable: true });
-
-    await click('Continuar');
-
-    await shows('Ref b');
-    expect(body.scrollTop).toBe(0);
-  });
-
-  /** Sai da tela com uma resposta ainda sendo gravada. */
-  async function leaveWhileSaving(): Promise<() => Promise<void>> {
-    let finish!: () => void;
-    const save = vi
-      .spyOn(store, 'recordReview')
-      .mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
-    await click('Continuar');
-    await vi.waitFor(() => expect(save).toHaveBeenCalled());
-    await TestBed.inject(Router).navigateByUrl('/adicionar');
-    return async () => {
-      finish();
-      await idle();
-    };
+  /** Abre o teclado e escreve o versículo; `wrong` são os índices das palavras a errar. */
+  async function writeAll(...wrong: number[]): Promise<void> {
+    await vi.waitFor(() => expect(button('Escrever') ?? button('Não lembro')).toBeDefined());
+    button('Escrever')?.click();
+    await type([...LETTERS].map((letter, i) => (wrong.includes(i) ? 'xx' : letter)).join(''));
   }
 
-  it('sair enquanto grava a última resposta não leva de volta para Hoje', async () => {
-    await open(entry(3, 'a', 1));
-    await click('Revelar');
-    await shows('Como foi?');
-    let finish!: () => void;
-    const save = vi
-      .spyOn(store, 'recordReview')
-      .mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
-    await click('De cor');
-    await vi.waitFor(() => expect(save).toHaveBeenCalled());
+  describe('escrever', () => {
+    it('passo 1: texto à vista, legenda do passo e depois o progresso', async () => {
+      await open(entry(1));
+      await captioned('Escrever: digite a primeira letra de cada palavra');
+      expect(text()).toContain('Ref v1');
+      expect(verse()).toBe(verseText);
+      expect(element.querySelectorAll('.later')).toHaveLength(4);
+      expect(plain(current())).toBe('“Quinta');
+      expect(lit()).toEqual([false, false, false, false]);
 
-    await TestBed.inject(Router).navigateByUrl('/adicionar');
-    finish();
-    await idle();
+      await tap('Escrever');
+      await type('q');
 
-    expect(url()).toBe('/adicionar');
+      expect(caption()).toBe('1 de 4 palavras');
+      expect(lit()).toEqual([true, false, false, false]);
+      expect(element.querySelectorAll('.later')).toHaveLength(3);
+      expect(plain(current())).toBe('segunda,');
+      expect(field().value).toBe('');
+    });
+
+    it('a legenda explica o passo só na primeira apresentação dele', async () => {
+      await open(entry(1, 'a', 1), entry(1, 'b', 2));
+      await captioned('Escrever: digite a primeira letra de cada palavra');
+      await writeAll();
+      await tap('Continuar');
+
+      await vi.waitFor(() => expect(text()).toContain('Ref b'));
+      expect(caption()).toBe('0 de 4 palavras');
+    });
+
+    it('com uma palavra só, a legenda fica no singular', async () => {
+      const single = entry(1);
+      await open({ ...single, verse: { ...single.verse, text: 'Alegrai-vos.' } });
+      await tap('Escrever');
+      await type('x');
+      expect(caption()).toBe('Quase. Tente de novo.');
+      await type('a');
+      expect(caption()).toContain('Você acertou 1 de 1');
+    });
+
+    it('passo 2: metade em lacunas, que aparecem ao digitar', async () => {
+      await open(entry(2));
+      await captioned('Completar: digite a primeira letra de cada palavra');
+      expect(gaps()).toHaveLength(2);
+      expect(verse()).toBe('“ , terceira quarta.”');
+      expect(element.innerHTML).not.toMatch(/quinta|segunda/i);
+
+      await tap('Escrever');
+      await type('q');
+
+      expect(verse()).toBe('“Quinta , terceira quarta.”');
+      expect(current()!.contains(gaps()[0])).toBe(true);
+    });
+
+    it('passo 2: some primeiro o que errou da última vez', async () => {
+      await store.recordReview(entry(2).progress, {
+        id: 'r1',
+        verseId: 'v1',
+        step: 2,
+        answer: 'effort',
+        at: now.toISOString(),
+        attempt: {
+          words: 4,
+          misses: [{ index: 3, word: 'quarta', kind: 'forgotten', typed: '' }],
+          slips: 0,
+          seconds: 9,
+        },
+      });
+      await open(entry(2));
+
+      await vi.waitFor(() => expect(verse()).toBe('“ segunda, terceira .”'));
+    });
+
+    it('sem conseguir ler os erros, o passo 2 abre assim mesmo', async () => {
+      vi.spyOn(store, 'listReviews').mockRejectedValue(new Error('banco fechado'));
+      await open(entry(2));
+
+      await has('Escrever');
+      expect(gaps()).toHaveLength(2);
+    });
+
+    it('passo 3: só um bloco, igual para qualquer palavra, e nada do que falta no HTML', async () => {
+      await open(entry(3));
+      await captioned('De cor: digite a primeira letra de cada palavra');
+      expect(verse()).toBe('');
+      expect(gaps()).toHaveLength(1);
+      const width = (gaps()[0] as HTMLElement).style.width;
+      expect(element.innerHTML).not.toMatch(/quinta|segunda|terceira|quarta|“|”/i);
+
+      await tap('Escrever');
+      await type('qs');
+
+      expect(verse()).toBe('“Quinta segunda,');
+      expect(gaps()).toHaveLength(1);
+      expect((gaps()[0] as HTMLElement).style.width).toBe(width);
+      expect(element.innerHTML).not.toMatch(/terceira|quarta/i);
+    });
+
+    it('errar uma vez treme e avisa; a segunda mostra a palavra marcada', async () => {
+      await open(entry(3));
+      await tap('Escrever');
+      await type('x');
+
+      expect(caption()).toBe('Quase. Tente de novo.');
+      expect(element.querySelector('.caption')!.getAttribute('role')).toBe('status');
+      expect(current()!.classList).toContain('shake');
+      expect(verse()).toBe('');
+
+      await type('z');
+
+      expect(caption()).toBe('1 de 4 palavras');
+      expect(missed()).toEqual(['“Quinta']);
+      expect(lit()).toEqual([false, false, false, false]);
+      expect(element.querySelector('.shake')).toBeNull();
+    });
+
+    it('acertar na segunda chance não marca erro', async () => {
+      await open(entry(1));
+      await tap('Escrever');
+      await type('xq');
+
+      expect(missed()).toEqual([]);
+      expect(lit()[0]).toBe(true);
+    });
+
+    it('"Não lembro" mostra a palavra, guarda o foco e conta um toque duplo só uma vez', async () => {
+      await open(entry(3));
+      await tap('Escrever');
+      await has('Não lembro');
+      button('Não lembro')!.click(); // o segundo toque em "Escrever"
+      await update();
+      expect(missed()).toEqual([]);
+
+      await tap('Não lembro');
+      clock += 349;
+      button('Não lembro')!.click();
+      await update();
+
+      expect(missed()).toEqual(['“Quinta']);
+      expect(document.activeElement).toBe(field());
+
+      await tap('Não lembro');
+      await update();
+      expect(missed()).toEqual(['“Quinta', 'segunda,']);
+    });
+
+    it('tocar no rodapé ou no versículo não tira o foco do campo', async () => {
+      await open(entry(1));
+      await tap('Escrever');
+      await has('Não lembro');
+      for (const target of [button('Não lembro')!, element.querySelector('app-verse-text')!]) {
+        const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        target.dispatchEvent(down);
+        expect(down.defaultPrevented).toBe(true);
+      }
+    });
+
+    it('sem foco mostra "Escrever"; com foco, "Não lembro"', async () => {
+      await open(entry(1));
+      await has('Escrever');
+      expect(button('Escrever')!.classList).toContain('primary');
+      expect(button('Não lembro')).toBeUndefined();
+
+      button('Escrever')!.click();
+      expect(document.activeElement).toBe(field()); // no próprio toque
+      await has('Não lembro');
+      expect(button('Não lembro')!.classList).toContain('veiled');
+      expect(button('Escrever')).toBeUndefined();
+
+      field().blur();
+      await has('Escrever');
+
+      element.querySelector<HTMLElement>('app-verse-text')!.click();
+      expect(document.activeElement).toBe(field());
+    });
+
+    it('"Não lembro" continua ali quando recebe o foco pela tecla Tab', async () => {
+      await open(entry(1));
+      await tap('Escrever');
+      await has('Não lembro');
+      button('Não lembro')!.focus();
+      await update();
+      expect(button('Não lembro')).toBeDefined();
+
+      await tap('Não lembro');
+      expect(document.activeElement).toBe(field());
+    });
+
+    it('fechar o teclado no meio não perde o que foi escrito', async () => {
+      await open(entry(1));
+      await tap('Escrever');
+      await type('q');
+      field().blur();
+      await tap('Escrever');
+      await type('s');
+
+      expect(caption()).toBe('2 de 4 palavras');
+    });
+
+    it('sair no meio não registra a tentativa', async () => {
+      await open(entry(1));
+      await tap('Escrever');
+      await type('qs');
+      await tap('Fechar');
+
+      await goesHome();
+      expect(await reviews()).toEqual([]);
+    });
   });
 
-  it('sair enquanto grava não prepara o próximo cartão', async () => {
-    await open(entry(1, 'a', 1), entry(1, 'b', 2));
-    const finish = await leaveWhileSaving();
-    vi.mocked(Math.random).mockClear();
+  describe('resultado', () => {
+    const good = () => element.classList.contains('good');
 
-    await finish();
+    it('mostra os acertos, o texto com os erros marcados e a próxima data', async () => {
+      await open(entry(3));
+      await writeAll(1);
+      await captioned('Você acertou 3 de 4 Próxima revisão: amanhã');
 
-    expect(Math.random).not.toHaveBeenCalled();
+      expect(good()).toBe(true);
+      expect(verse()).toBe(verseText);
+      expect(missed()).toEqual(['segunda,']);
+      expect(lit()).toEqual([true, false, true, true]);
+      expect(current()).toBeNull();
+      expect(button('Continuar')!.classList).toContain('primary');
+    });
+
+    it.each([
+      [1, [], true, 'Você acertou 4 de 4 A seguir: Completar'],
+      [1, [0, 1], false, 'Você acertou 2 de 4 A seguir: Completar'],
+      [2, [], true, 'Você acertou 4 de 4 A seguir: De cor'],
+      [2, [0], true, 'Você acertou 3 de 4 A seguir: Completar'],
+      [2, [0, 1], false, 'Você acertou 2 de 4 Sem pressa. A seguir: Escrever'],
+      [3, [0, 1], false, 'Você acertou 2 de 4 Sem pressa. Próxima revisão: hoje'],
+    ] as const)('passo %s errando %j: verde %s, "%s"', async (step, wrong, green, expected) => {
+      await open(entry(step));
+      await writeAll(...wrong);
+
+      await captioned(expected);
+      expect(good()).toBe(green);
+    });
+
+    it('grava erros, escorregões e a duração desde a primeira letra', async () => {
+      await open(entry(3));
+      await has('Escrever');
+      clock += 60_000; // antes de começar não conta
+      await tap('Escrever');
+      await type('xq');
+      clock += 5_000;
+      await type('zw');
+      await tap('Não lembro'); // mais 0,35 s
+      clock += 2_000;
+      await type('q');
+      await captioned('Você acertou 2 de 4 Sem pressa. Próxima revisão: hoje');
+
+      expect(await reviews()).toMatchObject([
+        {
+          step: 3,
+          answer: 'forgot',
+          attempt: {
+            words: 4,
+            misses: [
+              { index: 1, word: 'segunda', kind: 'wrong', typed: 'zw' },
+              { index: 2, word: 'terceira', kind: 'forgotten', typed: '' },
+            ],
+            slips: 1,
+            seconds: 7,
+          },
+        },
+      ]);
+    });
+
+    it('o tempo com o app fora da tela não conta, e o teclado fecha', async () => {
+      await open(entry(1));
+      await tap('Escrever');
+      await type('q');
+      clock += 3_000;
+      setVisibility('hidden');
+      expect(document.activeElement).not.toBe(field());
+      clock += 600_000;
+      setVisibility('visible');
+      await has('Escrever');
+      clock += 2_000;
+      await type('stq');
+
+      await vi.waitFor(async () => expect((await reviews())[0]?.attempt?.seconds).toBe(5));
+    });
+
+    it('a duração recomeça a cada versículo', async () => {
+      await open(entry(1, 'a', 1), entry(1, 'b', 2));
+      await tap('Escrever');
+      await type('q');
+      clock += 8_000;
+      await type('stq');
+      await tap('Continuar');
+      await captioned('0 de 4 palavras');
+      await type('q');
+      clock += 2_000;
+      await type('stq');
+
+      await vi.waitFor(async () =>
+        expect((await reviews()).map(({ attempt }) => attempt!.seconds).sort()).toEqual([2, 8]),
+      );
+    });
+
+    it('"Continuar" foca o campo no próprio toque, sem esperar a gravação', async () => {
+      await open(entry(1, 'a', 1), entry(1, 'b', 2));
+      let finish!: () => void;
+      const save = vi
+        .spyOn(store, 'recordReview')
+        .mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+      await writeAll();
+      field().blur();
+
+      await tap('Continuar');
+      expect(document.activeElement).toBe(field());
+      settle();
+      button('Continuar')!.click();
+      await update();
+      expect(text()).toContain('Ref a');
+
+      finish();
+      await vi.waitFor(() => expect(text()).toContain('Ref b'));
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(button('Não lembro')).toBeDefined();
+      expect(document.activeElement).toBe(field());
+    });
+
+    it('na última revisão do dia "Continuar" não abre o teclado à toa', async () => {
+      await open(entry(3));
+      await writeAll();
+      await has('Continuar');
+      field().blur();
+      const focus = vi.spyOn(field(), 'focus');
+
+      await tap('Continuar');
+
+      expect(focus).not.toHaveBeenCalled();
+      await goesHome();
+    });
+
+    it('uma letra ou um retorno atrasados não pulam o resultado', async () => {
+      await open(entry(1, 'a', 1), entry(1, 'b', 2));
+      await writeAll();
+      await type('q');
+      clock += 349;
+      pressReturn();
+      button('Continuar')!.click();
+      await update();
+      expect(caption()).toContain('Você acertou 4 de 4');
+
+      clock += 1;
+      pressReturn();
+      await vi.waitFor(() => expect(text()).toContain('Ref b'));
+      expect(caption()).toBe('0 de 4 palavras');
+    });
+
+    it('o toque duplo em "Continuar" não vira "Não lembro" no próximo', async () => {
+      await open(entry(1, 'a', 1), entry(1, 'b', 2));
+      await writeAll();
+      await tap('Continuar');
+      await has('Não lembro');
+      button('Não lembro')!.click();
+      await update();
+
+      expect(missed()).toEqual([]);
+      expect(caption()).toBe('0 de 4 palavras');
+    });
+
+    it('o retorno não faz nada enquanto se escreve', async () => {
+      await open(entry(1));
+      await tap('Escrever');
+      await type('q');
+      settle();
+      pressReturn();
+      await update();
+
+      expect(caption()).toBe('1 de 4 palavras');
+    });
+
+    it('falha ao gravar avisa e guarda a tentativa para repetir', async () => {
+      await open(entry(3));
+      const save = vi.spyOn(store, 'recordReview').mockRejectedValueOnce(new Error('sem espaço'));
+      await writeAll(1);
+
+      await has('Tentar de novo');
+      expect(alert()).toBe('Não consegui salvar. Tente de novo.');
+      expect(verse()).toBe(verseText);
+      const [, failed] = save.mock.calls[0];
+      vi.setSystemTime(new Date(+now + 60_000));
+
+      await tap('Tentar de novo');
+      button('Continuar')?.click(); // o segundo toque
+      await captioned('Você acertou 3 de 4 Próxima revisão: amanhã');
+
+      expect(alert()).toBe('');
+      expect(url()).toBe('/revisao');
+      expect(await reviews()).toEqual([{ ...failed, id: expect.any(String) }]);
+
+      await tap('Continuar');
+      await goesHome();
+    });
+
+    it('se a gravação falha depois de "Continuar", fica no resultado', async () => {
+      await open(entry(3));
+      let fail!: (error: Error) => void;
+      vi.spyOn(store, 'recordReview').mockReturnValueOnce(
+        new Promise<void>((_, reject) => (fail = reject)),
+      );
+      await writeAll();
+      await tap('Continuar');
+      fail(new Error('sem espaço'));
+
+      await has('Tentar de novo');
+      settle();
+      pressReturn(); // o retorno também repete
+      await captioned('Você acertou 4 de 4 Próxima revisão: amanhã');
+      expect(await reviews()).toHaveLength(1);
+    });
   });
 
-  it('avisa quando não consegue carregar e tenta de novo', async () => {
-    vi.spyOn(store, 'listEntries').mockRejectedValueOnce(new Error('banco fechado'));
-    await open(entry(1));
-    await shows('Não consegui carregar. Tente de novo.');
+  describe('exibição do texto', () => {
+    it('avisa ao mostrar nos passos 1 e 2, uma vez por apresentação', async () => {
+      const viewed = vi.spyOn(bible, 'viewed');
+      const shown = entry(1);
+      shown.verse.source = source;
+      await open(shown);
+      await has('Escrever');
+      expect(viewed.mock.calls).toEqual([[source]]);
 
-    await click('Tentar de novo');
+      await writeAll();
+      expect(viewed).toHaveBeenCalledTimes(1);
 
-    await shows('Continuar');
-    expect(text()).not.toContain('Não consegui carregar');
+      await tap('Continuar');
+      await captioned('Completar: digite a primeira letra de cada palavra');
+      expect(viewed).toHaveBeenCalledTimes(2);
+    });
+
+    it('no passo 3 avisa só no resultado, e não de novo ao repetir a gravação', async () => {
+      const viewed = vi.spyOn(bible, 'viewed');
+      vi.spyOn(store, 'recordReview').mockRejectedValueOnce(new Error('sem espaço'));
+      const shown = entry(3);
+      shown.verse.source = source;
+      await open(shown);
+      await tap('Escrever');
+      await type('qst');
+      expect(viewed).not.toHaveBeenCalled();
+
+      await type('q');
+      await tap('Tentar de novo');
+      await captioned('Você acertou 4 de 4 Próxima revisão: amanhã');
+      expect(viewed.mock.calls).toEqual([[source]]);
+    });
+
+    it('uma falha ao avisar não atrapalha a revisão', async () => {
+      vi.spyOn(bible, 'viewed').mockImplementation(() => {
+        throw new Error('sem rede');
+      });
+      const shown = entry(1);
+      shown.verse.source = source;
+      await open(shown);
+
+      await has('Escrever');
+      expect(verse()).toBe(verseText);
+    });
+  });
+
+  describe('sessão', () => {
+    it('leva um versículo do passo 1 ao fim e volta para Hoje', async () => {
+      const start = vi.spyOn(ReviewSession.prototype, 'start');
+      await open(entry(1));
+      for (const step of ['Escrever', 'Completar', 'De cor']) {
+        await captioned(`${step}: digite a primeira letra de cada palavra`);
+        await writeAll();
+        await tap('Continuar');
+      }
+
+      await goesHome();
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(await reviews()).toHaveLength(3);
+    });
+
+    it('sem nada a revisar volta para Hoje', async () => {
+      await open();
+      await goesHome();
+    });
+
+    it('um texto só com sinais não prende a revisão', async () => {
+      const empty = entry(1);
+      await open({ ...empty, verse: { ...empty.verse, text: '...' } });
+      await has('Continuar');
+    });
+
+    it('avisa quando não consegue carregar e tenta de novo', async () => {
+      vi.spyOn(store, 'listEntries').mockRejectedValueOnce(new Error('banco fechado'));
+      await open(entry(1));
+      await vi.waitFor(() => expect(text()).toContain('Não consegui carregar. Tente de novo.'));
+
+      await tap('Tentar de novo');
+
+      await has('Escrever');
+      expect(text()).not.toContain('Não consegui carregar');
+    });
+
+    it('sair enquanto grava não leva de volta para Hoje nem prepara o próximo', async () => {
+      await open(entry(3, 'a', 1), entry(2, 'b', 2));
+      let finish!: () => void;
+      vi.spyOn(store, 'recordReview').mockReturnValue(
+        new Promise<void>((resolve) => (finish = resolve)),
+      );
+      await writeAll();
+      await tap('Continuar');
+      await TestBed.inject(Router).navigateByUrl('/adicionar');
+      vi.mocked(Math.random).mockClear();
+      finish();
+      await update();
+
+      expect(url()).toBe('/adicionar');
+      expect(Math.random).not.toHaveBeenCalled();
+    });
+
+    it('cada cartão novo e o resultado começam no topo', async () => {
+      await open(entry(1, 'a', 1), entry(1, 'b', 2));
+      await has('Escrever');
+      const body = element.querySelector('main')!;
+      Object.defineProperty(body, 'scrollTop', { value: 120, writable: true });
+
+      await writeAll();
+
+      await has('Continuar');
+      expect(body.scrollTop).toBe(0);
+    });
+
+    it('põe a palavra pedida no meio do que se vê', async () => {
+      await open(entry(1));
+      await tap('Escrever');
+      const body = element.querySelector('main')!;
+      const rect = (top: number, height: number) => ({ top, height }) as DOMRect;
+      vi.spyOn(body, 'getBoundingClientRect').mockReturnValue(rect(100, 200));
+      const word = element.querySelectorAll('.word')[1];
+      vi.spyOn(word, 'getBoundingClientRect').mockReturnValue(rect(400, 40));
+      Object.defineProperty(body, 'scrollTop', { value: 50, writable: true });
+
+      await type('q');
+
+      expect(body.scrollTop).toBe(270); // 50 + (400 - 100) - (200 - 40) / 2
+    });
+
+    it.each([
+      [20, '2rem'],
+      [21, '1.625rem'],
+      [40, '1.625rem'],
+      [41, '1.3125rem'],
+    ])('com %s palavras o versículo usa %s', async (count, size) => {
+      const long = entry(1);
+      await open({ ...long, verse: { ...long.verse, text: Array(count).fill('la').join(' ') } });
+
+      await has('Escrever');
+      const host = element.querySelector<HTMLElement>('app-verse-text')!;
+      expect(host.style.getPropertyValue('--size')).toBe(size);
+    });
+  });
+
+  describe('com o teclado aberto', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('ocupa só a parte visível, com o arco baixo', async () => {
+      const viewport = Object.assign(new EventTarget(), { height: 844, offsetTop: 0, scale: 1 });
+      vi.stubGlobal('visualViewport', viewport);
+      await open(entry(1));
+      await has('Escrever');
+      expect(element.style.height).toBe('844px');
+      expect(element.classList).not.toContain('short');
+
+      Object.assign(viewport, { height: 500, offsetTop: 30 });
+      viewport.dispatchEvent(new Event('resize'));
+
+      await vi.waitFor(() => expect(element.style.height).toBe('500px'));
+      expect(element.style.top).toBe('30px');
+      expect(element.classList).toContain('short');
+      expect(element.querySelector('app-word-arc')!.classList).toContain('flat');
+    });
+
+    it('sem visualViewport usa a altura da folha de estilo', async () => {
+      vi.stubGlobal('visualViewport', undefined);
+      await open(entry(1));
+      await has('Escrever');
+      expect(element.style.height).toBe('');
+    });
   });
 });

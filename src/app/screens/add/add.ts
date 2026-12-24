@@ -87,7 +87,7 @@ type View = 'loading' | 'choice' | 'picker' | 'text' | 'paste' | 'done';
             @if (failure()) {
               <p class="title" role="alert">{{ failure() }}</p>
             } @else if (passage(); as passage) {
-              <app-verse-text [words]="words()" [step]="1" [hidden]="[]" [revealed]="true" />
+              <app-verse-text [words]="words()" />
               <app-credits [lines]="credits()" />
             } @else {
               <p class="muted" role="status">Carregando…</p>

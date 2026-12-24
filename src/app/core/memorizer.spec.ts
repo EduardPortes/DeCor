@@ -1,5 +1,5 @@
 import { addDays, daysBetween, localDay } from './local-day';
-import { createMemorizer, Memorizer, newProgress } from './memorizer';
+import { createMemorizer, describeDays, Memorizer, newProgress } from './memorizer';
 import { Answer, Progress, Step } from './model';
 
 const now = new Date(2026, 11, 23, 12);
@@ -82,7 +82,6 @@ describe('Memorizer', () => {
     const p = m.answer(byHeartStep, 'byHeart', now);
     const before = structuredClone(p);
     for (const answer of ANSWERS) m.answer(p, answer, noonOf(p.dueOn!));
-    m.hints(p, noonOf(p.dueOn!));
     expect(p).toEqual(before);
   });
 
@@ -115,36 +114,15 @@ describe('Memorizer', () => {
     const p = m.answer(byHeartStep, 'byHeart', now);
     const yesterday = new Date(now.getTime() - 86_400_000);
     expect(m.answer(p, 'byHeart', yesterday).dueOn! > localDay(yesterday)).toBe(true);
-    expect(() => m.hints(p, yesterday)).not.toThrow();
   });
+});
 
-  it('explica cada resposta', () => {
-    expect(m.hints({ ...byHeartStep, step: 1 }, now)).toEqual({
-      forgot: 'avança',
-      effort: 'avança',
-      byHeart: 'avança',
-    });
-    expect(m.hints({ ...byHeartStep, step: 2 }, now)).toEqual({
-      forgot: 'volta um passo',
-      effort: 'repete',
-      byHeart: 'avança',
-    });
-    expect(m.hints(byHeartStep, now)).toEqual({
-      forgot: 'hoje',
-      effort: 'amanhã',
-      byHeart: 'amanhã',
-    });
-  });
-
-  it('promete nos avisos a mesma data que a resposta marca', () => {
-    const first = m.answer(byHeartStep, 'byHeart', now);
-    const p = m.answer(first, 'byHeart', noonOf(first.dueOn!));
-    const at = noonOf(p.dueOn!);
-    const hints = m.hints(p, at);
-    for (const answer of ANSWERS) {
-      const days = daysBetween(localDay(at), m.answer(p, answer, at).dueOn!);
-      expect(hints[answer]).toBe(days === 0 ? 'hoje' : days === 1 ? 'amanhã' : `em ${days} dias`);
-    }
-    expect(hints.byHeart).toBe('em 25 dias');
+describe('describeDays', () => {
+  it.each([
+    [0, 'hoje'],
+    [1, 'amanhã'],
+    [8, 'em 8 dias'],
+  ])('%s: %s', (days, text) => {
+    expect(describeDays(days)).toBe(text);
   });
 });

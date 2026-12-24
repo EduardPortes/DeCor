@@ -4,8 +4,10 @@ export interface Word {
   trail: string; // pontuação depois
 }
 
+// Letra ou número. \p{Lm} são acentos soltos, como "ˆ", que não são letras de uma palavra.
+const LETTER = '(?!\\p{Lm})[\\p{L}\\p{N}]';
 // lead, core (da primeira à última letra ou número, com seus acentos) e trail
-const PARTS = /^(.*?)([\p{L}\p{N}](?:.*[\p{L}\p{N}])?\p{M}*)(.*)$/u;
+const PARTS = new RegExp(`^(.*?)(${LETTER}(?:.*${LETTER})?\\p{M}*)(.*)$`, 'u');
 
 /** Sinais soltos ficam com a palavra anterior; antes da primeira, com o começo dela. */
 export function splitWords(text: string): Word[] {
@@ -28,27 +30,31 @@ export function splitWords(text: string): Word[] {
 
 /**
  * Marca metade das palavras, arredondada para cima. Sorteia primeiro entre as difíceis (`hard`,
- * por índice), depois entre as de 4 letras ou mais e só então entre as curtas.
+ * por índice) e depois entre todas as outras.
  */
 export function pickHidden(words: Word[], random: () => number, hard: number[] = []): boolean[] {
-  const first: number[] = [];
-  const long: number[] = [];
-  const short: number[] = [];
-  words.forEach((word, i) => {
-    const group = hard.includes(i) ? first : countLetters(word.core) >= 4 ? long : short;
-    group.push(i);
-  });
-  const order = [first, long, short].flatMap((group) => shuffle(group, random));
+  const all = words.map((_, i) => i);
+  const order = [
+    ...shuffle(
+      all.filter((i) => hard.includes(i)),
+      random,
+    ),
+    ...shuffle(
+      all.filter((i) => !hard.includes(i)),
+      random,
+    ),
+  ];
   const chosen = new Set(order.slice(0, Math.ceil(words.length / 2)));
-  return words.map((_, i) => chosen.has(i));
+  return all.map((i) => chosen.has(i));
 }
 
 export function firstLetter(word: Word): string {
   return /[\p{L}\p{N}]\p{M}*/u.exec(word.core)?.[0] ?? '';
 }
 
-function countLetters(core: string): number {
-  return core.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
+/** As letras e os números de um trecho, na ordem, sem acentos soltos nem pontuação. */
+export function lettersIn(text: string): string[] {
+  return text.match(new RegExp(LETTER, 'gu')) ?? [];
 }
 
 function shuffle(items: number[], random: () => number): number[] {

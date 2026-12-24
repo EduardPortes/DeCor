@@ -32,6 +32,13 @@ describe('splitWords', () => {
     expect(splitWords('— ... “”')).toEqual([]);
   });
 
+  it('um acento solto não é letra', () => {
+    expect(splitWords('ʼEste ˆ dia')).toEqual([
+      { lead: 'ʼ', core: 'Este', trail: ' ˆ' },
+      { lead: '', core: 'dia', trail: '' },
+    ]);
+  });
+
   it('mantém palavras com hífen inteiras', () => {
     expect(splitWords('Bem-aventurados os mansos')[0].core).toBe('Bem-aventurados');
   });
@@ -45,20 +52,21 @@ describe('splitWords', () => {
 describe('pickHidden', () => {
   const indices = (hidden: boolean[]) => hidden.flatMap((is, i) => (is ? [i] : []));
 
-  it('esconde metade das palavras, preferindo as de 4 letras ou mais', () => {
-    const words = splitWords(TEXT);
-    const hidden = pickHidden(words, () => 0.5);
-    expect(hidden).toHaveLength(words.length);
-    expect(hidden.filter(Boolean)).toHaveLength(6);
-    words.forEach((w, i) => {
-      if (hidden[i]) expect(w.core.length).toBeGreaterThanOrEqual(4);
-    });
+  it('esconde metade das palavras, arredondada para cima', () => {
+    expect(pickHidden(splitWords(TEXT), Math.random).filter(Boolean)).toHaveLength(6);
+    const nine = splitWords('Eu sou o pão da vida, e eu sou');
+    expect(pickHidden(nine, Math.random).filter(Boolean)).toHaveLength(5);
   });
 
-  it('completa com palavras curtas só o que faltar', () => {
-    const hidden = pickHidden(splitWords('Eu sou o pão da vida, e eu sou'), () => 0);
-    expect(hidden.filter(Boolean)).toHaveLength(5); // metade de 9, para cima
-    expect(hidden[5]).toBe(true); // "vida", a única longa
+  it('sem difíceis, sorteia entre todas, curtas ou longas', () => {
+    const words = splitWords('Eu sou o caminho');
+    const seen = new Set<string>();
+    // Todos os sorteios possíveis de quatro palavras: 4 x 3 x 2.
+    for (let i = 0; i < 24; i++) {
+      const draws = [(i % 4) / 4, (i % 3) / 3, (i % 2) / 2];
+      seen.add(String(indices(pickHidden(words, () => draws.shift()!))));
+    }
+    expect([...seen].sort()).toEqual(['0,1', '0,2', '0,3', '1,2', '1,3', '2,3']);
   });
 
   it('esconde primeiro as difíceis, mesmo curtas', () => {

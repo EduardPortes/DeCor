@@ -2,9 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { WordArc } from './word-arc';
 
 describe('WordArc', () => {
-  async function render(lit: boolean[]): Promise<HTMLElement> {
+  async function render(lit: boolean[], flat = false): Promise<HTMLElement> {
     const fixture = TestBed.createComponent(WordArc);
     fixture.componentRef.setInput('lit', lit);
+    fixture.componentRef.setInput('flat', flat);
     await fixture.whenStable();
     return fixture.nativeElement;
   }
@@ -59,14 +60,11 @@ describe('WordArc', () => {
     expect(getComputedStyle(off).opacity).not.toBe('0');
   });
 
-  it('acende em sequência, terminando em até 400 ms', async () => {
-    const element = await render(Array(90).fill(true));
-    const delays = ticks(element).map((tick) =>
-      parseFloat((line(tick) as SVGElement).style.transitionDelay),
-    );
+  it('com o teclado aberto fica baixo, sem mudar as marcas', async () => {
+    const element = await render([true, false, true], true);
+    const [, , width, height] = element.querySelector('svg')!.getAttribute('viewBox')!.split(' ');
 
-    expect(delays[0]).toBe(0);
-    expect(delays[1]).toBeGreaterThan(0);
-    expect(Math.max(...delays)).toBe(250); // mais os 150 ms da própria transição
+    expect(Number(height) / Number(width)).toBeLessThan(0.2);
+    expect(lit(element)).toEqual([true, false, true]);
   });
 });
