@@ -171,24 +171,51 @@ describe('TextRefresh', () => {
   });
 
   it.each<BibleErrorKind>(['offline', 'limit', 'no-key', 'invalid-key'])(
-    'para no primeiro erro "%s", sem mudar nada, e tenta de novo na próxima vez',
+    'para no primeiro erro "%s", sem mudar nada',
     async (kind) => {
-      await store.saveEntries([entry(1, 40), entry(2, 30)]);
+      const first = entry(1, 40);
+      await store.saveEntries([first, entry(2, 30)]);
       bible.errors = { 1: kind };
 
       await expect(refresh.run(now)).resolves.toBeUndefined();
 
       expect(chapters()).toEqual([1]);
-      expect(await textOf('v1')).toBe('texto antigo');
+      expect(await store.getEntry('v1')).toEqual(first);
       expect(await textOf('v2')).toBe('texto antigo');
+    },
+  );
 
-      bible.errors = {};
+  it.each<BibleErrorKind>(['offline', 'no-key'])(
+    'depois de "%s", tenta de novo quando o app volta',
+    async (kind) => {
+      await store.saveEntries([entry(1, 40), entry(2, 30)]);
+      bible.errors = { 1: kind };
       await refresh.run(now);
+      bible.errors = {};
+
+      await refresh.run(now);
+
       expect(chapters()).toEqual([1, 1, 2]);
     },
   );
 
-  it('depois de uma parada, não passa de 20 conferências na mesma abertura', async () => {
+  it.each<BibleErrorKind>(['limit', 'invalid-key'])(
+    'depois de "%s", só tenta de novo em outro dia',
+    async (kind) => {
+      await store.saveEntries([entry(1, 40)]);
+      bible.errors = { 1: kind };
+      await refresh.run(now);
+      bible.errors = {};
+
+      await refresh.run(new Date(2026, 11, 23, 23, 59));
+      expect(chapters()).toEqual([1]);
+
+      await refresh.run(new Date(2026, 11, 24, 0, 1));
+      expect(chapters()).toEqual([1, 1]);
+    },
+  );
+
+  it('conta a consulta interrompida entre as 20 da abertura', async () => {
     await store.saveEntries(Array.from({ length: 25 }, (_, i) => entry(i + 1, 60 - i)));
     bible.errors = { 11: 'offline' };
     await refresh.run(now);
@@ -196,12 +223,45 @@ describe('TextRefresh', () => {
     bible.asked.length = 0;
 
     await refresh.run(now);
+    await refresh.run(now);
 
-    expect(chapters()).toEqual(Array.from({ length: 10 }, (_, i) => i + 11));
+    expect(chapters()).toEqual(Array.from({ length: 9 }, (_, i) => i + 11));
   });
 
-  it.each<BibleErrorKind>(['forbidden', 'not-found'])(
-    'pula o versículo com erro "%s" e segue',
+  it('não passa de 20 consultas no dia, por mais que o app volte sem rede', async () => {
+    await store.saveEntries([entry(1)]);
+    bible.errors = { 1: 'offline' };
+
+    for (let i = 0; i < 25; i++) await refresh.run(now);
+
+    expect(chapters()).toHaveLength(20);
+  });
+
+  it('a falta de chave não gasta as consultas, porque nada é pedido', async () => {
+    await store.saveEntries(Array.from({ length: 25 }, (_, i) => entry(i + 1, 60 - i)));
+    bible.errors = { 1: 'no-key' };
+    for (let i = 0; i < 25; i++) await refresh.run(now);
+    bible.errors = {};
+    bible.asked.length = 0;
+
+    await refresh.run(now);
+
+    expect(chapters()).toHaveLength(20);
+  });
+
+  it('a consulta cuja gravação falhou também conta', async () => {
+    await store.saveEntries(Array.from({ length: 25 }, (_, i) => entry(i + 1, 60 - i)));
+    vi.spyOn(store, 'updateVerse').mockRejectedValueOnce(new Error('sem espaço'));
+    await refresh.run(now);
+    expect(chapters()).toEqual([1]);
+
+    await refresh.run(now);
+
+    expect(chapters()).toHaveLength(20);
+  });
+
+  it.each<BibleErrorKind>(['forbidden', 'not-found', 'no-translation', 'failed'])(
+    'pula o versículo com erro "%s", anota a tentativa e segue',
     async (kind) => {
       const first = entry(1, 40);
       await store.saveEntries([first, entry(2, 30)]);
@@ -209,10 +269,73 @@ describe('TextRefresh', () => {
 
       await refresh.run(now);
 
-      expect(await store.getEntry('v1')).toEqual(first);
+      expect(await store.getEntry('v1')).toEqual({
+        ...first,
+        verse: {
+          ...first.verse,
+          source: { ...first.verse.source!, triedAt: now.toISOString() },
+        },
+      });
       expect(await textOf('v2')).toBe('texto novo 2');
     },
   );
+
+  it('os que sempre falham não ocupam as 20 vagas para sempre', async () => {
+    await store.saveEntries(Array.from({ length: 25 }, (_, i) => entry(i + 1, 60 - i)));
+    bible.errors = Object.fromEntries(
+      Array.from({ length: 20 }, (_, i) => [i + 1, 'forbidden' as const]),
+    );
+    await refresh.run(now);
+    bible.asked.length = 0;
+
+    await refresh.run(new Date(2026, 11, 24, 12, 0));
+
+    expect(chapters().slice(0, 5)).toEqual([21, 22, 23, 24, 25]);
+    expect(chapters()).toHaveLength(20);
+  });
+
+  it('ordena pela última conferência ou tentativa e esquece a tentativa quando dá certo', async () => {
+    const tried = entry(1, 60);
+    tried.verse.source!.triedAt = daysAgo(1);
+    await store.saveEntries([tried, entry(2, 30)]);
+
+    await refresh.run(now);
+
+    expect(chapters()).toEqual([2, 1]);
+    expect((await store.getEntry('v1'))?.verse.source).toStrictEqual(source('t1', 1));
+  });
+
+  it('quem decide se está vencido é a conferência, não a tentativa', async () => {
+    const checked = entry(1, 10);
+    checked.verse.source!.triedAt = daysAgo(40);
+    await store.saveEntries([checked]);
+
+    await refresh.run(now);
+
+    expect(bible.asked).toEqual([]);
+  });
+
+  it('não anota a tentativa em um versículo alterado durante a consulta', async () => {
+    const before = entry(1);
+    await store.saveEntries([before]);
+    const changed = { ...before.verse, text: 'escrito à mão', source: undefined };
+    bible.errors = { 1: 'forbidden' };
+    bible.meanwhile = () => store.saveVerse(changed);
+
+    await refresh.run(now);
+
+    expect((await store.readAll()).verses).toEqual([changed]);
+  });
+
+  it('uma referência que não se entende não ocupa vaga', async () => {
+    const odd = entry(1, 60);
+    odd.verse.reference = 'sem referência';
+    await store.saveEntries([odd, ...Array.from({ length: 20 }, (_, i) => entry(i + 2))]);
+
+    await refresh.run(now);
+
+    expect(chapters()).toHaveLength(20);
+  });
 
   it('não falha quando o banco falha, e tenta de novo na próxima vez', async () => {
     await store.saveEntries([entry(1)]);

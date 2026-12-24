@@ -6,6 +6,7 @@ export interface VerseSource {
   passageId: string;
   fumsToken: string;
   checkedAt: string;
+  triedAt?: string; // última conferência que falhou
 }
 export interface Verse {
   id: string;
