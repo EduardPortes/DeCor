@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { newProgress } from '../core/memorizer';
 import { Entry, Verse, VerseSource } from '../core/model';
+import { canonicalReference } from '../core/reference';
 import { VerseStore } from '../data/verse-store';
 
 export interface NewVerse {
@@ -47,14 +48,14 @@ function trim(item: NewVerse): NewVerse {
   const { reference, translation, text } = item;
   return {
     ...item,
-    reference: reference.trim(),
+    reference: canonicalReference(reference),
     translation: translation.trim(),
     text: text.trim(),
   };
 }
 
 function keyOf({ reference, translation }: NewVerse | Verse): string {
-  return JSON.stringify([reference, translation]);
+  return JSON.stringify([canonicalReference(reference), translation]);
 }
 
 /** A posição na lista vira milissegundos em `createdAt`, o que mantém a ordem recebida. */

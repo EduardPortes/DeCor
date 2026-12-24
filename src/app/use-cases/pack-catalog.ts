@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { PACKS } from '../core/packs';
-import { formatReference, parseReference, Reference } from '../core/reference';
+import { canonicalReference, formatReference, parseReference, Reference } from '../core/reference';
 import { BibleError, BibleSource, Passage, Translation } from '../data/bible-source';
 import { VerseStore } from '../data/verse-store';
 import { NewVerse, Verses } from './verses';
@@ -64,21 +64,32 @@ export class PackCatalog {
     return this.bible.passage((await this.translation()).id, ref);
   }
 
-  /** Busca os textos do que ainda não está na lista e salva tudo ou nada, na ordem recebida. */
-  async add(references: string[], now: Date): Promise<{ added: number; skipped: number }> {
+  /**
+   * Salva tudo ou nada, na ordem recebida, o que ainda não está na lista. Só busca os textos que
+   * não vierem em `known`, por referência, ou que forem de outra tradução.
+   */
+  async add(
+    references: string[],
+    now: Date,
+    known: ReadonlyMap<string, Passage> = new Map(),
+  ): Promise<{ added: number; skipped: number }> {
     const parsed = references.map(parse);
     const translation = await this.translation();
     const label = labelOf(translation);
-    const known = await this.addedReferences(label);
+    const saved = await this.addedReferences(label);
     const missing = new Map(
-      parsed.map((ref) => [formatReference(ref), ref] as const).filter(([key]) => !known.has(key)),
+      parsed.map((ref) => [formatReference(ref), ref] as const).filter(([key]) => !saved.has(key)),
     );
 
     const items = await mapConcurrently(
       [...missing],
       CONCURRENT_REQUESTS,
       async ([reference, ref]): Promise<NewVerse> => {
-        const { text, source } = await this.bible.passage(translation.id, ref);
+        const read = known.get(reference);
+        const { text, source } =
+          read?.source.translationId === translation.id
+            ? read
+            : await this.bible.passage(translation.id, ref);
         return { reference, translation: label, text, source };
       },
     );
@@ -89,7 +100,7 @@ export class PackCatalog {
 
   private async translation(): Promise<Translation> {
     const translation = await this.selectedTranslation();
-    if (!translation) throw new Error('Escolha uma tradução no painel da API.Bible.');
+    if (!translation) throw new BibleError('no-translation');
     return translation;
   }
 
@@ -99,7 +110,7 @@ export class PackCatalog {
     return new Set(
       entries
         .filter(({ verse }) => translation === null || verse.translation === translation)
-        .map(({ verse }) => verse.reference),
+        .map(({ verse }) => canonicalReference(verse.reference)),
     );
   }
 }

@@ -81,7 +81,7 @@ function climb(step: Step, answer: Answer): Step {
   return step;
 }
 
-function describeDays(days: number): string {
+export function describeDays(days: number): string {
   if (days === 0) return 'hoje';
   return days === 1 ? 'amanhã' : `em ${days} dias`;
 }

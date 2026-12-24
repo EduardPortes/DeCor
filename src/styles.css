@@ -46,10 +46,17 @@ p {
 h1 {
   font-size: 1.0625rem;
   font-weight: 600;
+  text-align: center;
+}
+
+/* Recebe o foco ao trocar de passo, só para o leitor de tela. */
+h1:focus {
+  outline: none;
 }
 
 button,
 input,
+select,
 textarea {
   color: inherit;
   font: inherit;
@@ -118,6 +125,43 @@ button:disabled {
   font-weight: 700;
 }
 
+.veiled {
+  min-height: 56px;
+  border: 1px solid var(--veil-border);
+  border-radius: 999px;
+  background: var(--veil);
+  font-weight: 600;
+}
+
+a.primary,
+a.veiled {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--button);
+  text-decoration: none;
+}
+
+a.primary {
+  color: var(--bg);
+}
+
+.title {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+/* Link discreto, com área de toque inteira. */
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--text-dim);
+}
+
 .icon,
 .icon-space {
   flex: none;
@@ -130,6 +174,31 @@ button:disabled {
   border-radius: 50%;
   background: var(--veil);
   font-size: 1.25rem;
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.back::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border: solid currentcolor;
+  border-width: 0 0 2px 2px;
+  transform: translateX(2px) rotate(45deg);
+}
+
+/* Lista longa: some aos poucos nas bordas, em vez de ser cortada. */
+.body.list {
+  padding: 16px 0;
+  mask-image: linear-gradient(transparent, #000 16px, #000 calc(100% - 16px), transparent);
+}
+
+.list + .actions {
+  padding-top: 4px;
 }
 
 .muted {

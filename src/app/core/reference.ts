@@ -23,6 +23,12 @@ export function parseReference(input: string): Reference | null {
   return { book: book.code, chapter, from, to };
 }
 
+/** O mesmo formato para "Jo 3.16" e "João 3:16"; o que não se entende fica como veio. */
+export function canonicalReference(input: string): string {
+  const parsed = parseReference(input);
+  return parsed ? formatReference(parsed) : input.trim();
+}
+
 export function formatReference({ book, chapter, from, to }: Reference): string {
   const found = BOOKS.find((b) => b.code === book);
   if (!found) throw new Error(`Livro desconhecido: ${book}`);

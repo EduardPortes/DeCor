@@ -113,10 +113,10 @@ describe('PackCatalog', () => {
       bible.translations.mockResolvedValue([]);
       const ref = { book: 'JHN', chapter: 3, from: 16, to: 16 };
 
-      await expect(catalog.books()).rejects.toThrow(new Error(choose));
-      await expect(catalog.verses('JHN', 3)).rejects.toThrow(new Error(choose));
-      await expect(catalog.passage(ref)).rejects.toThrow(new Error(choose));
-      await expect(catalog.add(['João 3:16'], now)).rejects.toThrow(new Error(choose));
+      await expect(catalog.books()).rejects.toThrow(choose);
+      await expect(catalog.verses('JHN', 3)).rejects.toThrow(choose);
+      await expect(catalog.passage(ref)).rejects.toThrow(choose);
+      await expect(catalog.add(['João 3:16'], now)).rejects.toThrow(choose);
     });
 
     it('repassam o BibleError como veio', async () => {
@@ -184,6 +184,36 @@ describe('PackCatalog', () => {
 
       expect((await verses.list())[0].verse.reference).toBe('João 3:16');
       expect(await catalog.add(['João 3:16'], now)).toEqual({ added: 0, skipped: 1 });
+    });
+
+    it('reconhece o que foi salvo com outra grafia', async () => {
+      const store = TestBed.inject(VerseStore);
+      await verses.add(
+        [{ reference: 'João 3:16', translation: 'PT', text: 'texto de teste' }],
+        now,
+      );
+      const [{ verse }] = await verses.list();
+      await store.saveVerse({ ...verse, reference: 'Jo 3:16' });
+
+      expect(await addedOf(pack.id)).toEqual(['João 3:16']);
+      expect(await catalog.add(['João 3:16'], now)).toEqual({ added: 0, skipped: 1 });
+    });
+
+    it('usa os textos já lidos, menos os de outra tradução', async () => {
+      const read = (translationId: string, reference: string) => {
+        const [chapter, from] = [3, Number(reference.split(':')[1])];
+        const passage = passageOf(translationId, { book: 'ROM', chapter, from, to: from });
+        return [reference, { ...passage, text: `lido em ${translationId}` }] as const;
+      };
+      const known = new Map([read('t1', 'Romanos 3:23'), read('t2', 'Romanos 3:24')]);
+
+      await catalog.add(['Romanos 3:23', 'Romanos 3:24'], now, known);
+
+      expect((await inOrder()).map(({ verse }) => verse.text)).toEqual([
+        'lido em t1',
+        'texto de Romanos 3:24',
+      ]);
+      expect(bible.passage).toHaveBeenCalledTimes(1);
     });
 
     it('faz no máximo 4 pedidos ao mesmo tempo', async () => {

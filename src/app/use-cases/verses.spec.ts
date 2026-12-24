@@ -32,7 +32,7 @@ describe('Verses', () => {
     const [{ verse, progress }] = await verses.list();
     expect(verse).toEqual({
       id: verse.id,
-      reference: 'Jo 3:16',
+      reference: 'João 3:16',
       translation: 'bl',
       text: 'linha um\nlinha dois',
       createdAt: now.toISOString(),
@@ -99,5 +99,22 @@ describe('Verses', () => {
 
     expect(await verses.add([], now)).toEqual({ added: 0, skipped: 0 });
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('guarda a referência no formato canônico e não repete outra grafia', async () => {
+    const item = { reference: ' jo 3.16 ', translation: 'BT', text: 'texto de teste' };
+    await verses.add([item], new Date());
+
+    expect((await verses.list())[0].verse.reference).toBe('João 3:16');
+    expect(await verses.add([{ ...item, reference: 'João 3:16' }], new Date())).toEqual({
+      added: 0,
+      skipped: 1,
+    });
+  });
+
+  it('uma referência que não se entende fica como foi digitada', async () => {
+    await verses.add([{ reference: ' Ref 1 ', translation: 'BT', text: 'texto' }], new Date());
+
+    expect((await verses.list())[0].verse.reference).toBe('Ref 1');
   });
 });

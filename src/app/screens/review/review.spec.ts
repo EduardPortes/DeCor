@@ -6,6 +6,7 @@ import { newProgress } from '../../core/memorizer';
 import { Entry, Step } from '../../core/model';
 import { IndexedDbStore } from '../../data/indexeddb-store';
 import { VerseStore } from '../../data/verse-store';
+import { FakeBible, provideFakeBible } from '../../../testing/fake-bible';
 import { ReviewSession } from '../../use-cases/review-session';
 
 const now = new Date(2026, 11, 23, 12, 0);
@@ -30,6 +31,7 @@ function entry(step: Step, id = 'v1', second = 0): Entry {
 describe('tela Revisão', () => {
   let store: IndexedDbStore;
   let element: HTMLElement;
+  let bible: FakeBible;
   let clock: number; // performance.now(), parado até o teste avançar
 
   beforeEach(() => {
@@ -40,8 +42,13 @@ describe('tela Revisão', () => {
     // Sem sorteio: a lacuna do passo 2 é sempre a primeira palavra.
     vi.spyOn(Math, 'random').mockReturnValue(0.99);
     store = new IndexedDbStore(`decor-revisao-${crypto.randomUUID()}`);
+    bible = new FakeBible();
     TestBed.configureTestingModule({
-      providers: [provideRouter(routes), { provide: VerseStore, useValue: store }],
+      providers: [
+        provideRouter(routes),
+        provideFakeBible(bible),
+        { provide: VerseStore, useValue: store },
+      ],
     });
   });
 
@@ -96,6 +103,45 @@ describe('tela Revisão', () => {
 
     await shows('Revelar');
     expect((await store.readAll()).reviews).toMatchObject([{ step: 1, answer: 'byHeart' }]);
+  });
+
+  it('avisa a exibição uma vez por cartão, só quando o texto aparece', async () => {
+    const viewed = vi.spyOn(bible, 'viewed');
+    const source = {
+      translationId: 't1',
+      passageId: 'p1',
+      fumsToken: 'fums-de-teste',
+      checkedAt: now.toISOString(),
+    };
+    const first = entry(2, 'v1', 1);
+    const second = entry(4, 'v2', 2);
+    first.verse.source = source;
+    second.verse.source = { ...source, passageId: 'p2' };
+    await open(first, second);
+
+    await shows('Revelar');
+    expect(viewed.mock.calls).toEqual([[source]]);
+    await click('Revelar');
+    await click('De cor');
+    await shows('Ref v2');
+    await vi.waitFor(() => expect(button('Revelar')).toBeDefined());
+    expect(viewed).toHaveBeenCalledTimes(1);
+
+    await click('Revelar');
+    expect(viewed.mock.calls[1]).toEqual([second.verse.source]);
+    expect(viewed).toHaveBeenCalledTimes(2);
+  });
+
+  it('uma falha ao avisar não atrapalha a revisão', async () => {
+    vi.spyOn(bible, 'viewed').mockImplementation(() => {
+      throw new Error('sem rede');
+    });
+    const shown = entry(1);
+    shown.verse.source = { translationId: 't1', passageId: 'p', fumsToken: 'f', checkedAt: '' };
+    await open(shown);
+
+    await shows('Continuar');
+    expect(verse()).toBe(verseText);
   });
 
   it('passo 2 mostra lacunas com a pontuação visível', async () => {

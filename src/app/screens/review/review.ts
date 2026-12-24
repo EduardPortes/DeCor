@@ -13,6 +13,7 @@ import { pickHidden, splitWords, Word } from '../../core/words';
 import { VerseText } from '../../ui/verse-text';
 import { WordArc } from '../../ui/word-arc';
 import { ReviewSession } from '../../use-cases/review-session';
+import { UsageReport } from '../../use-cases/usage-report';
 
 /** Uma apresentação de um versículo: nasce escondida e com lacunas novas. */
 interface Card {
@@ -151,6 +152,7 @@ const SETTLE_MS = 350;
 })
 export class ReviewScreen {
   private readonly session = inject(ReviewSession);
+  private readonly usage = inject(UsageReport);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -215,6 +217,7 @@ export class ReviewScreen {
     const card = this.card();
     if (!card || !this.settled()) return;
     this.card.set({ ...card, hints: this.session.hints(new Date()) });
+    if (card.entry.progress.step > 2) this.usage.viewed(card.entry.verse.source);
     this.footerChangedAt = performance.now();
   }
 
@@ -256,6 +259,8 @@ export class ReviewScreen {
     }
     const words = splitWords(entry.verse.text);
     this.card.set({ entry, words, hidden: pickHidden(words, Math.random), hints: null });
+    // Nos passos 3 e 4 o texto só é exibido ao revelar.
+    if (entry.progress.step <= 2) this.usage.viewed(entry.verse.source);
     const body = this.body()?.nativeElement; // pode não ter sido desenhado ainda
     if (body) body.scrollTop = 0;
     this.footerChangedAt = performance.now();

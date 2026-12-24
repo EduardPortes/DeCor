@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { TabBar } from '../../ui/tab-bar';
 import { TickRing } from '../../ui/tick-ring';
 import { Today } from '../../use-cases/today';
 import { Verses } from '../../use-cases/verses';
@@ -13,7 +14,7 @@ interface View {
 
 @Component({
   selector: 'app-today',
-  imports: [TickRing],
+  imports: [TabBar, TickRing],
   host: { class: 'screen', '(document:visibilitychange)': 'onVisibilityChange()' },
   template: `
     <header class="bar">
@@ -53,6 +54,8 @@ interface View {
         }
       }
     </footer>
+
+    <app-tab-bar />
   `,
   styles: `
     /* Brilho atrás do anel; o raio cabe na largura da tela, sem borda visível. */
@@ -127,6 +130,6 @@ export class TodayScreen {
   }
 
   protected add(): void {
-    void this.router.navigateByUrl('/adicionar');
+    void this.router.navigateByUrl('/pacotes');
   }
 }

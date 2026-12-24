@@ -20,8 +20,11 @@ describe('tela Conexão', () => {
   const checkKey = vi.fn<(key: string) => Promise<Translation[]>>();
   let harness: RouterTestingHarness;
   let element: HTMLElement;
+  let clock: number; // performance.now(), parado até o teste avançar
 
   beforeEach(() => {
+    clock = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
     saved = null;
     checkKey.mockReset().mockResolvedValue(translations);
     keys = {
@@ -33,7 +36,7 @@ describe('tela Conexão', () => {
       providers: [
         provideRouter(routes),
         { provide: ApiKeyStore, useValue: keys },
-        { provide: BibleSource, useValue: { checkKey } },
+        { provide: BibleSource, useValue: { checkKey, translations: async () => translations } },
         {
           provide: VerseStore,
           useValue: new IndexedDbStore(`decor-conexao-${crypto.randomUUID()}`),
@@ -41,6 +44,8 @@ describe('tela Conexão', () => {
       ],
     });
   });
+
+  afterEach(() => vi.restoreAllMocks());
 
   const url = () => TestBed.inject(Router).url;
   const shows = (expected: string) =>
@@ -102,13 +107,35 @@ describe('tela Conexão', () => {
     expect(element.innerHTML).not.toContain(KEY);
     expect(url()).toBe('/conexao?voltar=adicionar');
 
+    clock += 400;
     button('Continuar')!.click();
     await goesTo('/adicionar');
+  });
+
+  it('o segundo toque em "Testar e salvar" não aperta Continuar', async () => {
+    await open('/conexao?voltar=pacotes');
+    connect();
+    await shows('Conectado');
+
+    button('Continuar')!.click();
+    clock += 399;
+    button('Continuar')!.click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(url()).toBe('/conexao?voltar=pacotes');
+
+    clock += 1;
+    button('Continuar')!.click();
+    await goesTo('/pacotes');
   });
 
   it.each([
     ['', '/'],
     ['?voltar=revisao', '/revisao'],
+    ['?voltar=pacotes', '/pacotes'],
+    ['?voltar=versiculos', '/versiculos'],
+    ['?voltar=pacotes%2Ffe', '/pacotes/fe'],
+    ['?voltar=pacotes%2Fnao-existe', '/'],
+    ['?voltar=pacotes%2F:id', '/'],
     ['?voltar=nao-existe', '/'],
     ['?voltar=https:%2F%2Fexemplo.test', '/'],
     ['?voltar=%2Fadicionar', '/'],

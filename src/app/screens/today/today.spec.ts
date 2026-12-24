@@ -6,6 +6,7 @@ import { newProgress } from '../../core/memorizer';
 import { Entry, Progress } from '../../core/model';
 import { IndexedDbStore } from '../../data/indexeddb-store';
 import { VerseStore } from '../../data/verse-store';
+import { provideFakeBible } from '../../../testing/fake-bible';
 import { Today } from '../../use-cases/today';
 
 const now = new Date(2026, 11, 23, 12, 0);
@@ -37,7 +38,11 @@ describe('tela Hoje', () => {
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     store = new IndexedDbStore(`decor-hoje-${crypto.randomUUID()}`);
     TestBed.configureTestingModule({
-      providers: [provideRouter(routes), { provide: VerseStore, useValue: store }],
+      providers: [
+        provideRouter(routes),
+        provideFakeBible(),
+        { provide: VerseStore, useValue: store },
+      ],
     });
   });
 
@@ -81,7 +86,7 @@ describe('tela Hoje', () => {
 
     await shows('Tudo em dia');
     expect(button('Começar')).toBeUndefined();
-    await goesTo('Adicionar versículo', '/adicionar');
+    await goesTo('Adicionar versículo', '/pacotes');
   });
 
   it('sem versículos convida a escolher o que memorizar', async () => {
@@ -89,7 +94,18 @@ describe('tela Hoje', () => {
 
     await shows('Escolha o que memorizar');
     expect(text()).not.toContain('Tudo em dia');
-    await goesTo('Escolha o que memorizar', '/adicionar');
+    await goesTo('Escolha o que memorizar', '/pacotes');
+  });
+
+  it('tem as abas, com Hoje ativa', async () => {
+    await open();
+
+    const tabs = [...element.querySelectorAll('nav a')];
+    expect(tabs.map((tab) => [tab.textContent, tab.getAttribute('aria-current')])).toEqual([
+      ['Hoje', 'page'],
+      ['Meus versículos', null],
+    ]);
+    expect(tabs[1].getAttribute('href')).toBe('/versiculos');
   });
 
   it('recalcula quando o app volta a ficar visível no dia seguinte', async () => {

@@ -1,5 +1,7 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { PACKS } from '../../core/packs';
+import { Settle } from '../../ui/settle';
 import { BibleError, Connection, Translation } from '../../use-cases/connection';
 
 @Component({
@@ -7,7 +9,7 @@ import { BibleError, Connection, Translation } from '../../use-cases/connection'
   host: { class: 'screen', '[class.connected]': "view() === 'connected'" },
   template: `
     <header class="bar">
-      <button type="button" class="icon" aria-label="Voltar" (click)="leave()">‹</button>
+      <button type="button" class="icon back" aria-label="Voltar" (click)="leave()"></button>
       <h1>Conexão</h1>
       <span class="icon-space"></span>
     </header>
@@ -94,7 +96,7 @@ import { BibleError, Connection, Translation } from '../../use-cases/connection'
           </div>
         </div>
         <footer class="actions">
-          <button type="button" class="primary" (click)="leave()">Continuar</button>
+          <button type="button" class="primary" (click)="proceed()">Continuar</button>
         </footer>
       }
     }
@@ -142,8 +144,17 @@ import { BibleError, Connection, Translation } from '../../use-cases/connection'
       line-height: 1.4;
       text-wrap: balance;
     }
+    /* No meio da frase: a área de toque cresce para 44 px sem afastar as linhas. */
     a {
+      position: relative;
       color: var(--arc-on);
+    }
+    a::after {
+      content: '';
+      position: absolute;
+      inset: 50% -4px auto;
+      height: 44px;
+      transform: translateY(-50%);
     }
     label {
       margin-bottom: 8px;
@@ -159,12 +170,6 @@ import { BibleError, Connection, Translation } from '../../use-cases/connection'
       background: var(--veil);
       font-size: 1.0625rem;
       text-align: center;
-    }
-    .title {
-      font-size: 1.5rem;
-      font-weight: 600;
-      line-height: 1.35;
-      text-wrap: balance;
     }
     .note {
       margin-top: 8px;
@@ -186,13 +191,6 @@ import { BibleError, Connection, Translation } from '../../use-cases/connection'
     li strong {
       font-size: 1.375rem;
     }
-    .veiled {
-      min-height: 56px;
-      border: 1px solid var(--veil-border);
-      border-radius: 999px;
-      background: var(--veil);
-      font-weight: 600;
-    }
   `,
 })
 export class ConnectionScreen {
@@ -209,6 +207,8 @@ export class ConnectionScreen {
   protected readonly translations = signal<Translation[]>([]);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+
+  private readonly settle = new Settle();
 
   constructor() {
     this.destroyRef.onDestroy(() => this.key.set(''));
@@ -233,6 +233,7 @@ export class ConnectionScreen {
       this.translations.set(await this.connection.connect(this.key()));
       this.key.set('');
       this.view.set('connected');
+      this.settle.changed();
     } catch (error) {
       if (!(error instanceof BibleError)) {
         this.error.set('Não consegui salvar a chave neste aparelho. Tente de novo.');
@@ -265,10 +266,19 @@ export class ConnectionScreen {
     this.view.set(view);
   }
 
+  /** "Continuar" aparece no lugar de "Testar e salvar". */
+  protected proceed(): void {
+    if (this.settle.ready()) this.leave();
+  }
+
   /** Volta para a tela pedida em `voltar`, se for uma das rotas do app; senão, para Hoje. */
   protected leave(): void {
     const back = this.route.snapshot.queryParamMap.get('voltar');
-    const known = this.router.config.some(({ path }) => path === back && path !== 'conexao');
+    const known =
+      PACKS.some(({ id }) => back === `pacotes/${id}`) ||
+      this.router.config.some(
+        ({ path }) => path === back && path !== 'conexao' && !path.includes(':'),
+      );
     void this.router.navigateByUrl(known ? `/${back}` : '/');
   }
 }
