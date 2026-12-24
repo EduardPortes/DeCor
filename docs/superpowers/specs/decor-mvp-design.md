@@ -178,3 +178,4 @@ Complementam o documento onde ele deixava uma regra em aberto. Valem sobre o esb
 - **Traduções (mudou):** os textos vêm da API.Bible, com até 3 traduções protegidas no plano gratuito. As duas Bíblias dentro do app saem do MVP. O usuário digita a própria chave no iPhone, e ela fica só no aparelho, fora do código e da cópia de segurança. Testado em 23/12: a API aceita chamadas diretas do navegador com a chave no cabeçalho.
 - **Sem internet:** revisar funciona com o que já foi salvo; buscar versículos novos exige conexão.
 - **Obrigações com a API.Bible:** uso sem fins comerciais, link para https://api.bible, créditos da tradução, aviso de exibição (FUMS) e conferência dos textos salvos a cada 30 dias.
+- **Memorizar escrevendo (24/12):** os quatro passos e o "Revelar" dão lugar a três passos com digitação da primeira letra. Ver `2026-12-24-memorizar-escrevendo-design.md`.
