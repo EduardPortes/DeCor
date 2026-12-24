@@ -50,9 +50,9 @@ import { NewVerse, Verses } from '../../use-cases/verses';
     textarea {
       min-height: 44px;
       padding: 10px 12px;
-      border: 1px solid #2c3a39;
+      border: 1px solid var(--surface-active);
       border-radius: 12px;
-      background: #142221;
+      background: var(--surface);
     }
   `,
 })

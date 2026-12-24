@@ -6,6 +6,7 @@ import { newProgress } from '../../core/memorizer';
 import { Entry, Progress } from '../../core/model';
 import { IndexedDbStore } from '../../data/indexeddb-store';
 import { VerseStore } from '../../data/verse-store';
+import { Today } from '../../use-cases/today';
 
 const now = new Date(2026, 11, 23, 12, 0);
 
@@ -117,6 +118,65 @@ describe('tela Hoje', () => {
     becomeVisible();
     expect(read).not.toHaveBeenCalled();
   });
+
+  const lit = () => element.querySelectorAll('app-tick-ring .lit').length;
+
+  it('o anel mostra o quanto do dia já foi feito', async () => {
+    await store.saveEntries([entry('a', {}, 1), entry('b', { step: 4, dueOn: '2026-12-24' }, 2)]);
+    await store.recordReview(entry('b', { step: 4, dueOn: '2026-12-24' }).progress, {
+      id: 'r1',
+      verseId: 'b',
+      step: 4,
+      answer: 'byHeart',
+      at: now.toISOString(),
+    });
+    await open();
+
+    await shows('para revisar');
+    expect(lit()).toBe(30);
+  });
+
+  it('em "Tudo em dia" o anel fica todo aceso, sem número', async () => {
+    await store.saveEntries([entry('a', { step: 4, dueOn: '2026-12-24' })]);
+    await open();
+
+    await shows('Tudo em dia');
+    expect(lit()).toBe(60);
+    expect(count()).toBeUndefined();
+  });
+
+  it('sem versículos o anel fica apagado', async () => {
+    await open();
+
+    await shows('Escolha o que memorizar');
+    expect(element.querySelectorAll('app-tick-ring line')).toHaveLength(60);
+    expect(lit()).toBe(0);
+  });
+
+  it.each(['termina', 'falha'])(
+    'uma carga antiga que %s depois não passa por cima da nova',
+    async (outcome) => {
+      await store.saveEntries([entry('a')]);
+      let finish!: () => void;
+      const older = new Promise<Awaited<ReturnType<Today['summary']>>>((resolve, reject) => {
+        finish = () =>
+          outcome === 'falha'
+            ? reject(new Error('banco fechado'))
+            : resolve({ remaining: 5, doneToday: 0, next: entry('antigo') });
+      });
+      const summary = vi.spyOn(TestBed.inject(Today), 'summary').mockReturnValueOnce(older);
+      await open();
+      becomeVisible();
+      await vi.waitFor(() => expect(count()).toBe('1'));
+      expect(summary).toHaveBeenCalledTimes(2);
+
+      finish();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(count()).toBe('1');
+      expect(text()).not.toContain('Não consegui carregar');
+    },
+  );
 
   it('avisa quando não consegue carregar e tenta de novo', async () => {
     vi.spyOn(store, 'listEntries').mockRejectedValueOnce(new Error('banco fechado'));

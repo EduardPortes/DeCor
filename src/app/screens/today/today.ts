@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { TickRing } from '../../ui/tick-ring';
 import { Today } from '../../use-cases/today';
 import { Verses } from '../../use-cases/verses';
 
@@ -7,10 +8,12 @@ interface View {
   remaining: number;
   next: string | null; // referência do próximo
   empty: boolean; // nenhum versículo guardado
+  progress: number; // parte do dia já feita, de 0 a 1
 }
 
 @Component({
   selector: 'app-today',
+  imports: [TickRing],
   host: { class: 'screen', '(document:visibilitychange)': 'onVisibilityChange()' },
   template: `
     <header class="bar">
@@ -23,13 +26,17 @@ interface View {
         @if (failed()) {
           <p role="alert">Não consegui carregar. Tente de novo.</p>
         } @else if (view(); as view) {
+          <app-tick-ring [value]="view.progress">
+            @if (view.remaining > 0) {
+              <p class="count">{{ view.remaining }}</p>
+              <p class="muted">para revisar</p>
+            } @else if (!view.empty) {
+              <p class="done">Tudo em dia</p>
+            }
+          </app-tick-ring>
           @if (view.remaining > 0) {
-            <p class="count">{{ view.remaining }}</p>
-            <p class="muted">para revisar</p>
             <p class="next">{{ view.next }}</p>
             <p class="muted">é o próximo</p>
-          } @else if (!view.empty) {
-            <p class="next">Tudo em dia</p>
           }
         }
       </div>
@@ -48,14 +55,26 @@ interface View {
     </footer>
   `,
   styles: `
-    .count {
-      font-size: 7rem;
+    /* Brilho atrás do anel; o raio cabe na largura da tela, sem borda visível. */
+    :host {
+      background: radial-gradient(circle 300px at 50% 42%, var(--glow), transparent);
+    }
+    h1 {
+      font-size: 1.75rem;
       font-weight: 700;
-      line-height: 1;
+    }
+    .count {
+      font-size: 6.5rem;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+    .done {
+      font-size: 1.75rem;
+      font-weight: 600;
     }
     .next {
-      margin-top: 2rem;
-      font-size: 1.5rem;
+      margin-top: 1.5rem;
+      font-size: 1.375rem;
       font-weight: 600;
     }
   `,
@@ -68,24 +87,33 @@ export class TodayScreen {
   protected readonly view = signal<View | null>(null);
   protected readonly failed = signal(false);
 
+  /** Número da carga mais recente; a resposta de uma anterior é descartada. */
+  private latest = 0;
+
   constructor() {
     void this.load();
   }
 
   protected async load(): Promise<void> {
+    const request = ++this.latest;
     this.failed.set(false);
     try {
-      const [{ remaining, next }, entries] = await Promise.all([
+      const [{ remaining, doneToday, next }, entries] = await Promise.all([
         this.today.summary(new Date()),
         this.verses.list(),
       ]);
+      if (request !== this.latest) return;
+
+      const empty = entries.length === 0;
       this.view.set({
         remaining,
         next: next?.verse.reference ?? null,
-        empty: entries.length === 0,
+        empty,
+        // Sem nada a revisar, o anel fecha; sem versículos, fica apagado.
+        progress: empty ? 0 : remaining === 0 ? 1 : doneToday / (doneToday + remaining),
       });
     } catch {
-      this.failed.set(true);
+      if (request === this.latest) this.failed.set(true);
     }
   }
 

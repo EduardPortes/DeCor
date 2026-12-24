@@ -9,7 +9,7 @@ import { VerseStore } from '../../data/verse-store';
 import { ReviewSession } from '../../use-cases/review-session';
 
 const now = new Date(2026, 11, 23, 12, 0);
-const verseText = '“Primeira segunda, terceira quarta.”';
+const verseText = '“Quinta segunda, terceira quarta.”';
 
 function entry(step: Step, id = 'v1', second = 0): Entry {
   const createdAt = new Date(2026, 11, 1, 12, 0, second).toISOString();
@@ -104,15 +104,15 @@ describe('tela Revisão', () => {
     await shows('Revelar');
     expect(gaps()).toHaveLength(1);
     expect(verse()).toBe('“ segunda, terceira quarta.”');
-    expect(element.innerHTML).not.toContain('Primeira');
+    expect(element.innerHTML).not.toContain('Quinta');
   });
 
   it('passo 3 mostra só as primeiras letras', async () => {
     await open(entry(3));
 
     await shows('Revelar');
-    expect(verse()).toBe('“P s, t q.”');
-    for (const word of ['rimeira', 'egunda', 'erceira', 'uarta']) {
+    expect(verse()).toBe('“Q s, t q.”');
+    for (const word of ['uinta', 'egunda', 'erceira', 'uarta']) {
       expect(element.innerHTML).not.toContain(word);
     }
   });
@@ -123,7 +123,7 @@ describe('tela Revisão', () => {
     await shows('Revelar');
     expect(text()).toContain('Ref v1');
     expect(verse()).toBe('');
-    for (const piece of ['rimeira', 'egunda', 'erceira', 'uarta', '“', '”']) {
+    for (const piece of ['uinta', 'egunda', 'erceira', 'uarta', '“', '”']) {
       expect(element.innerHTML).not.toContain(piece);
     }
   });
@@ -157,7 +157,7 @@ describe('tela Revisão', () => {
 
     await shows('Revelar');
     expect(text()).not.toContain('Como foi?');
-    expect(verse()).toBe('“Primeira , terceira quarta.”');
+    expect(verse()).toBe('“Quinta , terceira quarta.”');
   });
 
   it('desativa as respostas enquanto grava e conta um toque só', async () => {
@@ -293,6 +293,113 @@ describe('tela Revisão', () => {
     await click('Fechar');
 
     await goesHome();
+  });
+
+  const lit = () =>
+    [...element.querySelectorAll('app-word-arc .tick')].map((tick) =>
+      tick.classList.contains('lit'),
+    );
+  const caption = () => element.querySelector('.caption')?.textContent?.trim();
+  const fontSize = () => element.querySelector<HTMLElement>('app-verse-text')!.style.fontSize;
+
+  it.each([
+    [1, 'Leia em voz alta', [true, true, true, true]],
+    [2, '3 de 4 palavras visíveis', [false, true, true, true]],
+    [3, 'Só a primeira letra', [false, false, false, false]],
+    [4, 'Só a referência', [false, false, false, false]],
+  ] as const)('passo %s: legenda e arco antes de revelar', async (step, expected, ticks) => {
+    await open(entry(step));
+
+    await vi.waitFor(() => expect(caption()).toBe(expected));
+    expect(lit()).toEqual(ticks);
+  });
+
+  it('ao revelar, o arco acende, a pergunta aparece e o fundo muda', async () => {
+    await open(entry(3));
+    await shows('Revelar');
+    const screen = element.closest('app-review') ?? element;
+    expect(screen.classList).not.toContain('revealed');
+
+    await click('Revelar');
+
+    await vi.waitFor(() => expect(caption()).toBe('Como foi?'));
+    expect(lit()).toEqual([true, true, true, true]);
+    expect(screen.classList).toContain('revealed');
+  });
+
+  it('com uma palavra só, a legenda do passo 2 fica no singular', async () => {
+    const single = entry(2);
+    await open({ ...single, verse: { ...single.verse, text: 'Alegrai-vos.' } });
+
+    await vi.waitFor(() => expect(caption()).toBe('0 de 1 palavra visível'));
+  });
+
+  it.each([
+    [20, '2rem'],
+    [21, '1.625rem'],
+    [40, '1.625rem'],
+    [41, '1.3125rem'],
+  ])('com %s palavras o versículo usa %s', async (count, size) => {
+    const long = entry(1);
+    await open({ ...long, verse: { ...long.verse, text: Array(count).fill('la').join(' ') } });
+
+    await shows('Continuar');
+    expect(fontSize()).toBe(size);
+  });
+
+  it('cada cartão novo começa no topo', async () => {
+    await open(entry(1, 'a', 1), entry(1, 'b', 2));
+    await shows('Ref a');
+    const body = element.querySelector('main')!;
+    Object.defineProperty(body, 'scrollTop', { value: 120, writable: true });
+
+    await click('Continuar');
+
+    await shows('Ref b');
+    expect(body.scrollTop).toBe(0);
+  });
+
+  /** Sai da tela com uma resposta ainda sendo gravada. */
+  async function leaveWhileSaving(): Promise<() => Promise<void>> {
+    let finish!: () => void;
+    const save = vi
+      .spyOn(store, 'recordReview')
+      .mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    await click('Continuar');
+    await vi.waitFor(() => expect(save).toHaveBeenCalled());
+    await TestBed.inject(Router).navigateByUrl('/adicionar');
+    return async () => {
+      finish();
+      await idle();
+    };
+  }
+
+  it('sair enquanto grava a última resposta não leva de volta para Hoje', async () => {
+    await open(entry(4, 'a', 1));
+    await click('Revelar');
+    await shows('Como foi?');
+    let finish!: () => void;
+    const save = vi
+      .spyOn(store, 'recordReview')
+      .mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    await click('De cor');
+    await vi.waitFor(() => expect(save).toHaveBeenCalled());
+
+    await TestBed.inject(Router).navigateByUrl('/adicionar');
+    finish();
+    await idle();
+
+    expect(url()).toBe('/adicionar');
+  });
+
+  it('sair enquanto grava não prepara o próximo cartão', async () => {
+    await open(entry(1, 'a', 1), entry(1, 'b', 2));
+    const finish = await leaveWhileSaving();
+    vi.mocked(Math.random).mockClear();
+
+    await finish();
+
+    expect(Math.random).not.toHaveBeenCalled();
   });
 
   it('avisa quando não consegue carregar e tenta de novo', async () => {

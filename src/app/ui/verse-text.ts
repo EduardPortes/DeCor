@@ -12,6 +12,7 @@ interface Part {
 /** O versículo como o passo pede. O que está escondido não chega ao HTML. */
 @Component({
   selector: 'app-verse-text',
+  host: { '[style.font-size]': 'size()' },
   // Um espaço a mais aqui separaria a pontuação da palavra.
   // prettier-ignore
   template: `@for (part of parts(); track $index) {<span class="word">{{ part.before }}@if (part.gap !== null) {<span
@@ -20,9 +21,8 @@ interface Part {
   styles: `
     :host {
       display: block;
-      font-size: 1.75rem;
       font-weight: 600;
-      line-height: 1.5;
+      line-height: 1.4;
       text-align: center;
       overflow-wrap: anywhere;
     }
@@ -31,11 +31,11 @@ interface Part {
     }
     .gap {
       display: inline-block;
-      height: 1.1em;
+      height: 1.05em;
       vertical-align: text-bottom;
-      border: 1px solid #3d5552;
+      border: 1px solid var(--gap-border);
       border-radius: 0.3em;
-      background: #1a2423;
+      background: var(--gap);
     }
   `,
 })
@@ -44,6 +44,12 @@ export class VerseText {
   readonly step = input.required<Step>();
   readonly hidden = input.required<boolean[]>();
   readonly revealed = input.required<boolean>();
+
+  /** Menor quanto mais longo o versículo. */
+  protected readonly size = computed(() => {
+    const count = this.words().length;
+    return count <= 20 ? '2rem' : count <= 40 ? '1.625rem' : '1.3125rem';
+  });
 
   protected readonly parts = computed<Part[]>(() => {
     const step = this.revealed() ? 1 : this.step();

@@ -1,8 +1,17 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { Answer, Entry } from '../../core/model';
 import { pickHidden, splitWords, Word } from '../../core/words';
 import { VerseText } from '../../ui/verse-text';
+import { WordArc } from '../../ui/word-arc';
 import { ReviewSession } from '../../use-cases/review-session';
 
 /** Uma apresentação de um versículo: nasce escondida e com lacunas novas. */
@@ -18,9 +27,9 @@ const SETTLE_MS = 350;
 
 @Component({
   selector: 'app-review',
-  imports: [VerseText],
+  imports: [VerseText, WordArc],
   providers: [ReviewSession],
-  host: { class: 'screen' },
+  host: { class: 'screen', '[class.revealed]': '!!card()?.hints' },
   template: `
     <header class="bar">
       <button type="button" class="icon" aria-label="Fechar" (click)="close()">✕</button>
@@ -28,14 +37,17 @@ const SETTLE_MS = 350;
       <span class="icon-space"></span>
     </header>
 
-    <main class="body">
+    @if (card(); as card) {
+      <app-word-arc [lit]="lit()">
+        <p class="caption">{{ caption() }}</p>
+      </app-word-arc>
+    }
+
+    <main #body class="body">
       <div class="center">
         @if (loadFailed()) {
           <p role="alert">Não consegui carregar. Tente de novo.</p>
         } @else if (card(); as card) {
-          @if (card.hints) {
-            <p class="muted question">Como foi?</p>
-          }
           <app-verse-text
             [words]="card.words"
             [step]="card.entry.progress.step"
@@ -61,7 +73,7 @@ const SETTLE_MS = 350;
           <div class="answers">
             @for (option of options; track option.answer) {
               <button type="button" [disabled]="saving()" (click)="answer(option.answer)">
-                <strong>{{ option.label }}</strong>&ngsp;<small class="muted">{{
+                <strong>{{ option.label }}</strong>&ngsp;<small>{{
                   card.hints[option.answer]
                 }}</small>
               </button>
@@ -74,12 +86,46 @@ const SETTLE_MS = 350;
     </footer>
   `,
   styles: `
+    /* Gradientes não têm transição: duas camadas e a de cima aparece. */
+    :host::before,
+    :host::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+    }
+    :host::before {
+      background: radial-gradient(130% 55% at 50% 10%, var(--review-top), var(--bg));
+    }
+    :host::after {
+      background: linear-gradient(var(--ok-top), var(--ok-bottom) 65%);
+      opacity: 0;
+      transition: opacity 400ms;
+    }
+    :host(.revealed)::after {
+      opacity: 1;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      :host::after {
+        transition: none;
+      }
+    }
     .reference {
-      font-size: 1.125rem;
       text-align: center;
     }
-    .question {
-      margin-bottom: 1.5rem;
+    app-word-arc {
+      margin-top: min(6dvh, 48px);
+    }
+    .caption {
+      color: rgb(243 248 247 / 75%);
+    }
+    /* O versículo fica logo abaixo do arco, como no esboço, e não no meio da tela. */
+    .body {
+      padding: min(7dvh, 64px) 0 16px;
+    }
+    .center {
+      margin-top: 0;
     }
     .answers {
       display: grid;
@@ -91,11 +137,15 @@ const SETTLE_MS = 350;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      min-height: 72px;
+      gap: 4px;
+      min-height: 82px;
       padding: 8px 4px;
-      border: 1px solid #2c3a39;
-      border-radius: 20px;
-      background: #142221;
+      border: 1px solid var(--veil-border);
+      border-radius: 24px;
+      background: var(--answer);
+    }
+    .answers small {
+      color: rgb(243 248 247 / 65%);
     }
   `,
 })
@@ -108,6 +158,36 @@ export class ReviewScreen {
   protected readonly saving = signal(false);
   protected readonly loadFailed = signal(false);
   protected readonly saveFailed = signal(false);
+  private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
+
+  /** Uma marca por palavra: acesa quando ela está à vista. Só booleanos, sem o texto. */
+  protected readonly lit = computed<boolean[]>(() => {
+    const card = this.card();
+    if (!card) return [];
+    const { step } = card.entry.progress;
+    if (card.hints || step === 1) return card.words.map(() => true);
+    return card.hidden.map((hidden) => step === 2 && !hidden);
+  });
+
+  protected readonly caption = computed(() => {
+    const card = this.card();
+    if (!card) return '';
+    if (card.hints) return 'Como foi?';
+    switch (card.entry.progress.step) {
+      case 1:
+        return 'Leia em voz alta';
+      case 2: {
+        const total = card.words.length;
+        const visible = this.lit().filter(Boolean).length;
+        const noun = total === 1 ? 'palavra visível' : 'palavras visíveis';
+        return `${visible} de ${total} ${noun}`;
+      }
+      case 3:
+        return 'Só a primeira letra';
+      case 4:
+        return 'Só a referência';
+    }
+  });
   protected readonly options: { answer: Answer; label: string }[] = [
     { answer: 'forgot', label: 'Esqueci' },
     { answer: 'effort', label: 'Com esforço' },
@@ -176,6 +256,7 @@ export class ReviewScreen {
     }
     const words = splitWords(entry.verse.text);
     this.card.set({ entry, words, hidden: pickHidden(words, Math.random), hints: null });
+    this.body().nativeElement.scrollTop = 0;
     this.footerChangedAt = performance.now();
   }
 }

@@ -90,6 +90,24 @@ describe('tela Adicionar', () => {
     await goesHome();
   });
 
+  it('sair enquanto grava não navega de novo', async () => {
+    let finish!: () => void;
+    const save = vi
+      .spyOn(store, 'saveEntries')
+      .mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    fillAll();
+    submit().click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalled());
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/');
+    const navigate = vi.spyOn(router, 'navigateByUrl');
+
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('falha ao gravar avisa em português, mantém os campos e permite tentar de novo', async () => {
     vi.spyOn(store, 'saveEntries').mockRejectedValueOnce(new Error('quota exceeded'));
     fillAll();
