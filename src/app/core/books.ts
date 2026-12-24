@@ -86,13 +86,16 @@ const stripAccents = (key: string) => key.normalize('NFD').replace(/\p{M}/gu, ''
 const toPlainKey = (text: string) => stripAccents(toKey(text));
 
 const ENTRIES = TABLE.map(([, abbreviation, name, ...others], i) => {
-  const words = name.split(' ');
+  const names = [name, ...others];
   return {
     book: BOOKS[i],
-    keys: [abbreviation, name, ...others].map(toKey),
+    keys: [abbreviation, ...names].map(toKey),
     abbreviation: toPlainKey(abbreviation),
-    // o nome a partir de cada palavra: 'doscanticos', 'canticos'...
-    nameStarts: words.map((_, start) => toPlainKey(words.slice(start).join(''))),
+    // cada nome a partir de cada palavra: 'doscanticos', 'canticos'...
+    nameStarts: names.flatMap((n) => {
+      const words = n.split(' ');
+      return words.map((_, start) => toPlainKey(words.slice(start).join('')));
+    }),
   };
 });
 

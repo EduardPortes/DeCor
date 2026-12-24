@@ -11,6 +11,13 @@ describe('BOOKS', () => {
     expect(distinct(BOOKS.map((b) => b.abbreviation))).toBe(66);
   });
 
+  // a importação da Bíblia associa os livros pela posição
+  it('mantém os 66 códigos na ordem exata', () => {
+    expect(BOOKS.map((b) => b.code).join(' ')).toBe(
+      'GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK DAN HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI 2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV',
+    );
+  });
+
   it('segue a ordem canônica, com o Antigo Testamento nos 39 primeiros', () => {
     expect(BOOKS[0]).toEqual({ code: 'GEN', name: 'Gênesis', abbreviation: 'Gn' });
     expect(BOOKS[38]).toEqual({ code: 'MAL', name: 'Malaquias', abbreviation: 'Ml' });
@@ -51,6 +58,15 @@ describe('searchBooks', () => {
     expect(names('canticos')).toEqual(['Cântico dos Cânticos']);
     expect(names('dos can')).toEqual(['Cântico dos Cânticos']);
     expect(names('intios')).toEqual([]);
+  });
+
+  it('procura também nos nomes alternativos, sem repetir o livro', () => {
+    expect(names('cantares')).toEqual(['Cântico dos Cânticos']);
+    expect(names('atos dos apostolos')).toEqual(['Atos']);
+    expect(names('APÓSTOLOS')).toEqual(['Atos']);
+    expect(names('jeremias')).toEqual(['Jeremias', 'Lamentações']);
+    expect(names('cânticos')).toEqual(['Cântico dos Cânticos']);
+    expect(names('salmo')).toEqual(['Salmos']);
   });
 
   it('procura no começo da abreviação', () => {
