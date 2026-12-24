@@ -28,12 +28,12 @@ describe('buildQueue', () => {
   it('põe os vencidos, depois os novos já começados, depois os novos, sem os de amanhã', () => {
     const entries = [
       entry('novo-2', { createdAt: created(2) }),
-      entry('amanha', { step: 4, dueOn: '2026-12-24' }),
+      entry('amanha', { step: 3, dueOn: '2026-12-24' }),
       entry('comecado-2', { step: 2, createdAt: created(4) }),
-      entry('vence-hoje', { step: 4, dueOn: today }),
+      entry('vence-hoje', { step: 3, dueOn: today }),
       entry('novo-1', { createdAt: created(1) }),
       entry('comecado-1', { step: 3, createdAt: created(3) }),
-      entry('atrasado', { step: 3, dueOn: '2026-12-20' }),
+      entry('atrasado', { step: 2, dueOn: '2026-12-20' }),
     ];
 
     expect(ids(buildQueue(entries, today))).toEqual([
@@ -48,8 +48,8 @@ describe('buildQueue', () => {
 
   it('desempata vencidos do mesmo dia pela criação', () => {
     const entries = [
-      entry('b', { step: 4, dueOn: today, createdAt: created(2) }),
-      entry('a', { step: 4, dueOn: today, createdAt: created(1) }),
+      entry('b', { step: 3, dueOn: today, createdAt: created(2) }),
+      entry('a', { step: 3, dueOn: today, createdAt: created(1) }),
     ];
 
     expect(ids(buildQueue(entries, today))).toEqual(['a', 'b']);

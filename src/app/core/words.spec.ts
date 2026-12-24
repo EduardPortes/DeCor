@@ -43,11 +43,13 @@ describe('splitWords', () => {
 });
 
 describe('pickHidden', () => {
-  it('esconde um quarto das palavras, preferindo as de 4 letras ou mais', () => {
+  const indices = (hidden: boolean[]) => hidden.flatMap((is, i) => (is ? [i] : []));
+
+  it('esconde metade das palavras, preferindo as de 4 letras ou mais', () => {
     const words = splitWords(TEXT);
     const hidden = pickHidden(words, () => 0.5);
     expect(hidden).toHaveLength(words.length);
-    expect(hidden.filter(Boolean)).toHaveLength(3);
+    expect(hidden.filter(Boolean)).toHaveLength(6);
     words.forEach((w, i) => {
       if (hidden[i]) expect(w.core.length).toBeGreaterThanOrEqual(4);
     });
@@ -55,8 +57,36 @@ describe('pickHidden', () => {
 
   it('completa com palavras curtas só o que faltar', () => {
     const hidden = pickHidden(splitWords('Eu sou o pão da vida, e eu sou'), () => 0);
-    expect(hidden.filter(Boolean)).toHaveLength(3);
+    expect(hidden.filter(Boolean)).toHaveLength(5); // metade de 9, para cima
     expect(hidden[5]).toBe(true); // "vida", a única longa
+  });
+
+  it('esconde primeiro as difíceis, mesmo curtas', () => {
+    const words = splitWords(TEXT);
+    for (const random of [() => 0, () => 0.5, () => 0.99]) {
+      const hidden = pickHidden(words, random, [3, 8]); // "em" e "eu"
+      expect(hidden.filter(Boolean)).toHaveLength(6);
+      expect(hidden[3] && hidden[8]).toBe(true);
+    }
+  });
+
+  it('com mais difíceis que vagas, sorteia entre elas', () => {
+    const words = splitWords('um dois três quatro');
+    const hard = [0, 1, 3];
+    const picks = [0, 0.5, 0.99].map((value) => indices(pickHidden(words, () => value, hard)));
+    for (const pick of picks) {
+      expect(pick).toHaveLength(2);
+      expect(pick.every((i) => hard.includes(i))).toBe(true);
+    }
+    expect(new Set(picks.map(String)).size).toBeGreaterThan(1);
+    expect(hard).toEqual([0, 1, 3]);
+  });
+
+  it('ignora difíceis repetidas ou fora do texto', () => {
+    const hidden = pickHidden(splitWords('um dois três quatro'), () => 0, [0, 0, 9]);
+    expect(hidden).toHaveLength(4);
+    expect(hidden.filter(Boolean)).toHaveLength(2);
+    expect(hidden[0]).toBe(true);
   });
 
   it('esconde ao menos uma palavra, mesmo só com palavras curtas', () => {

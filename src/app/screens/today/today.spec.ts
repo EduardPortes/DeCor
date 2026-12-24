@@ -81,7 +81,7 @@ describe('tela Hoje', () => {
   });
 
   it('sem nada a revisar mostra "Tudo em dia"', async () => {
-    await store.saveEntries([entry('a', { step: 4, dueOn: '2026-12-24' })]);
+    await store.saveEntries([entry('a', { step: 3, dueOn: '2026-12-24' })]);
     await open();
 
     await shows('Tudo em dia');
@@ -109,7 +109,7 @@ describe('tela Hoje', () => {
   });
 
   it('recalcula quando o app volta a ficar visível no dia seguinte', async () => {
-    await store.saveEntries([entry('a', { step: 4, dueOn: '2026-12-24' })]);
+    await store.saveEntries([entry('a', { step: 3, dueOn: '2026-12-24' })]);
     await open();
     await shows('Tudo em dia');
 
@@ -138,11 +138,11 @@ describe('tela Hoje', () => {
   const lit = () => element.querySelectorAll('app-tick-ring .lit').length;
 
   it('o anel mostra o quanto do dia já foi feito', async () => {
-    await store.saveEntries([entry('a', {}, 1), entry('b', { step: 4, dueOn: '2026-12-24' }, 2)]);
-    await store.recordReview(entry('b', { step: 4, dueOn: '2026-12-24' }).progress, {
+    await store.saveEntries([entry('a', {}, 1), entry('b', { step: 3, dueOn: '2026-12-24' }, 2)]);
+    await store.recordReview(entry('b', { step: 3, dueOn: '2026-12-24' }).progress, {
       id: 'r1',
       verseId: 'b',
-      step: 4,
+      step: 3,
       answer: 'byHeart',
       at: now.toISOString(),
     });
@@ -153,7 +153,7 @@ describe('tela Hoje', () => {
   });
 
   it('em "Tudo em dia" o anel fica todo aceso, sem número', async () => {
-    await store.saveEntries([entry('a', { step: 4, dueOn: '2026-12-24' })]);
+    await store.saveEntries([entry('a', { step: 3, dueOn: '2026-12-24' })]);
     await open();
 
     await shows('Tudo em dia');

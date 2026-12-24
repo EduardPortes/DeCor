@@ -3,7 +3,7 @@ import { createMemorizer, Memorizer, newProgress } from './memorizer';
 import { Answer, Progress, Step } from './model';
 
 const now = new Date(2026, 11, 23, 12);
-const atStep4: Progress = { ...newProgress('v', now), step: 4 };
+const byHeartStep: Progress = { ...newProgress('v', now), step: 3 };
 const ANSWERS: Answer[] = ['forgot', 'effort', 'byHeart'];
 
 const noonOf = (day: string) => new Date(`${day}T12:00:00`);
@@ -15,11 +15,11 @@ beforeAll(async () => {
 });
 
 /**
- * Parte do passo 4 e responde sempre no dia marcado; devolve os dias de cada intervalo.
+ * Parte do passo 3 e responde sempre no dia marcado; devolve os dias de cada intervalo.
  * Avança em blocos de 24 h: o FSRS conta frações de dia, e o horário de verão mudaria o resultado.
  */
 function play(answers: Answer[]): number[] {
-  let progress = atStep4;
+  let progress = byHeartStep;
   let at = now;
   return answers.map((answer) => {
     progress = m.answer(progress, answer, at);
@@ -43,22 +43,22 @@ describe('newProgress', () => {
 });
 
 describe('Memorizer', () => {
-  it('avança, repete e volta nos passos 2 e 3 sem marcar data', () => {
-    for (const step of [2, 3] as const) {
-      const p = { ...newProgress('v', now), step };
-      expect(m.answer(p, 'byHeart', now)).toMatchObject({ step: step + 1, dueOn: null });
-      expect(m.answer(p, 'effort', now)).toMatchObject({ step, dueOn: null });
-      expect(m.answer(p, 'forgot', now)).toMatchObject({ step: step - 1, dueOn: null });
+  it('avança, repete e volta no passo 2 sem marcar data', () => {
+    const p: Progress = { ...newProgress('v', now), step: 2 };
+    expect(m.answer(p, 'byHeart', now)).toMatchObject({ step: 3, dueOn: null });
+    expect(m.answer(p, 'effort', now)).toMatchObject({ step: 2, dueOn: null });
+    expect(m.answer(p, 'forgot', now)).toMatchObject({ step: 1, dueOn: null });
+  });
+
+  it('do passo 1 sempre avança, porque o texto está à vista', () => {
+    for (const answer of ANSWERS) {
+      expect(m.answer(newProgress('v', now), answer, now)).toMatchObject({ step: 2, dueOn: null });
     }
   });
 
-  it('não desce abaixo do passo 1', () => {
-    expect(m.answer(newProgress('v', now), 'forgot', now).step).toBe(1);
-  });
-
   it('mantém data e memória enquanto o versículo esquecido sobe de novo', () => {
-    const lapsed = m.answer(atStep4, 'forgot', now);
-    for (const step of [1, 2, 3] as Step[]) {
+    const lapsed = m.answer(byHeartStep, 'forgot', now);
+    for (const step of [1, 2] as Step[]) {
       for (const answer of ANSWERS) {
         const next = m.answer({ ...lapsed, step }, answer, minutesAfter(now, 10));
         expect(next.dueOn).toBe(lapsed.dueOn);
@@ -69,15 +69,17 @@ describe('Memorizer', () => {
 
   it('atualiza updatedAt em toda resposta', () => {
     const later = minutesAfter(now, 10);
-    for (const step of [1, 2, 3, 4] as Step[]) {
+    for (const step of [1, 2, 3] as Step[]) {
       for (const answer of ANSWERS) {
-        expect(m.answer({ ...atStep4, step }, answer, later).updatedAt).toBe(later.toISOString());
+        expect(m.answer({ ...byHeartStep, step }, answer, later).updatedAt).toBe(
+          later.toISOString(),
+        );
       }
     }
   });
 
   it('não altera o argumento', () => {
-    const p = m.answer(atStep4, 'byHeart', now);
+    const p = m.answer(byHeartStep, 'byHeart', now);
     const before = structuredClone(p);
     for (const answer of ANSWERS) m.answer(p, answer, noonOf(p.dueOn!));
     m.hints(p, noonOf(p.dueOn!));
@@ -90,19 +92,19 @@ describe('Memorizer', () => {
   it('espaça devagar quando lembra com esforço', () =>
     expect(play(Array(7).fill('effort'))).toEqual([1, 1, 1, 1, 2, 2, 3]));
 
-  it('esquecer volta ao passo 3 e fica para hoje', () =>
-    expect(m.answer(atStep4, 'forgot', now)).toMatchObject({ step: 3, dueOn: localDay(now) }));
+  it('esquecer volta ao passo 2 e fica para hoje', () =>
+    expect(m.answer(byHeartStep, 'forgot', now)).toMatchObject({ step: 2, dueOn: localDay(now) }));
 
   it('recitar de novo após esquecer fica para amanhã', () => {
-    const lapsed = m.answer(atStep4, 'forgot', now);
+    const lapsed = m.answer(byHeartStep, 'forgot', now);
     const later = minutesAfter(now, 10);
     const recovered = m.answer(lapsed, 'byHeart', later);
-    expect(recovered.step).toBe(4);
+    expect(recovered.step).toBe(3);
     expect(m.answer(recovered, 'byHeart', later).dueOn).toBe(addDays(localDay(now), 1));
   });
 
   it('sobrevive a JSON.parse(JSON.stringify(progress))', () => {
-    const p = m.answer(atStep4, 'byHeart', now);
+    const p = m.answer(byHeartStep, 'byHeart', now);
     const stored: Progress = JSON.parse(JSON.stringify(p));
     expect(stored).toEqual(p);
     const next = noonOf(p.dueOn!);
@@ -110,25 +112,32 @@ describe('Memorizer', () => {
   });
 
   it('não falha com o relógio atrasado', () => {
-    const p = m.answer(atStep4, 'byHeart', now);
+    const p = m.answer(byHeartStep, 'byHeart', now);
     const yesterday = new Date(now.getTime() - 86_400_000);
     expect(m.answer(p, 'byHeart', yesterday).dueOn! > localDay(yesterday)).toBe(true);
     expect(() => m.hints(p, yesterday)).not.toThrow();
   });
 
   it('explica cada resposta', () => {
-    for (const step of [1, 2, 3] as Step[]) {
-      expect(m.hints({ ...atStep4, step }, now)).toEqual({
-        forgot: 'volta um passo',
-        effort: 'repete',
-        byHeart: 'avança',
-      });
-    }
-    expect(m.hints(atStep4, now)).toEqual({ forgot: 'hoje', effort: 'amanhã', byHeart: 'amanhã' });
+    expect(m.hints({ ...byHeartStep, step: 1 }, now)).toEqual({
+      forgot: 'avança',
+      effort: 'avança',
+      byHeart: 'avança',
+    });
+    expect(m.hints({ ...byHeartStep, step: 2 }, now)).toEqual({
+      forgot: 'volta um passo',
+      effort: 'repete',
+      byHeart: 'avança',
+    });
+    expect(m.hints(byHeartStep, now)).toEqual({
+      forgot: 'hoje',
+      effort: 'amanhã',
+      byHeart: 'amanhã',
+    });
   });
 
   it('promete nos avisos a mesma data que a resposta marca', () => {
-    const first = m.answer(atStep4, 'byHeart', now);
+    const first = m.answer(byHeartStep, 'byHeart', now);
     const p = m.answer(first, 'byHeart', noonOf(first.dueOn!));
     const at = noonOf(p.dueOn!);
     const hints = m.hints(p, at);

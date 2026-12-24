@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { Step } from '../core/model';
-import { firstLetter, Word } from '../core/words';
+import { Word } from '../core/words';
 
 interface Part {
   before: string;
@@ -53,10 +53,8 @@ export class VerseText {
 
   protected readonly parts = computed<Part[]>(() => {
     const step = this.revealed() ? 1 : this.step();
-    if (step === 4) return [];
-    return this.words().map((word, i) => {
-      const { lead, core, trail } = word;
-      if (step === 3) return { before: lead + firstLetter(word), gap: null, after: trail };
+    if (step === 3) return [];
+    return this.words().map(({ lead, core, trail }, i) => {
       if (step === 2 && this.hidden()[i]) {
         const letters = [...core.normalize('NFC')].length;
         return { before: lead, gap: letters * 0.6, after: trail };

@@ -19,6 +19,8 @@ export abstract class VerseStore {
   abstract recordReview(progress: Progress, review: Review): Promise<void>;
   /** Inclui o próprio instante `iso`. */
   abstract listReviewsSince(iso: string): Promise<Review[]>;
+  /** Da mais antiga à mais recente. */
+  abstract listReviews(verseId: string): Promise<Review[]>;
   abstract loadSettings(): Promise<Settings>;
   abstract saveSettings(settings: Settings): Promise<void>;
   /** Com os apagados. */

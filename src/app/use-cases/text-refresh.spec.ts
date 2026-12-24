@@ -32,7 +32,7 @@ function entry(chapter: number, age = 30, text = 'texto antigo'): Entry {
       updatedAt: createdAt,
       deletedAt: null,
     },
-    progress: { ...newProgress(id, now), step: 3 },
+    progress: { ...newProgress(id, now), step: 2 },
   };
 }
 
@@ -385,12 +385,12 @@ describe('TextRefresh', () => {
   it('não desfaz uma resposta dada durante a consulta', async () => {
     const before = entry(1);
     await store.saveEntries([before]);
-    const answered = { ...before.progress, step: 4 as const, updatedAt: now.toISOString() };
+    const answered = { ...before.progress, step: 3 as const, updatedAt: now.toISOString() };
     bible.meanwhile = () =>
       store.recordReview(answered, {
         id: 'r1',
         verseId: 'v1',
-        step: 3,
+        step: 2,
         answer: 'byHeart',
         at: now.toISOString(),
       });

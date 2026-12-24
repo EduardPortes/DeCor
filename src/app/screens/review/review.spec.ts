@@ -39,7 +39,7 @@ describe('tela Revisão', () => {
     vi.setSystemTime(now);
     clock = 1000;
     vi.spyOn(performance, 'now').mockImplementation(() => clock);
-    // Sem sorteio: a lacuna do passo 2 é sempre a primeira palavra.
+    // Sem sorteio: as lacunas do passo 2 são sempre as primeiras palavras.
     vi.spyOn(Math, 'random').mockReturnValue(0.99);
     store = new IndexedDbStore(`decor-revisao-${crypto.randomUUID()}`);
     bible = new FakeBible();
@@ -114,7 +114,7 @@ describe('tela Revisão', () => {
       checkedAt: now.toISOString(),
     };
     const first = entry(2, 'v1', 1);
-    const second = entry(4, 'v2', 2);
+    const second = entry(3, 'v2', 2);
     first.verse.source = source;
     second.verse.source = { ...source, passageId: 'p2' };
     await open(first, second);
@@ -148,23 +148,13 @@ describe('tela Revisão', () => {
     await open(entry(2));
 
     await shows('Revelar');
-    expect(gaps()).toHaveLength(1);
-    expect(verse()).toBe('“ segunda, terceira quarta.”');
+    expect(gaps()).toHaveLength(2);
+    expect(verse()).toBe('“ , terceira quarta.”');
     expect(element.innerHTML).not.toContain('Quinta');
   });
 
-  it('passo 3 mostra só as primeiras letras', async () => {
+  it('passo 3 mostra só a referência', async () => {
     await open(entry(3));
-
-    await shows('Revelar');
-    expect(verse()).toBe('“Q s, t q.”');
-    for (const word of ['uinta', 'egunda', 'erceira', 'uarta']) {
-      expect(element.innerHTML).not.toContain(word);
-    }
-  });
-
-  it('passo 4 mostra só a referência', async () => {
-    await open(entry(4));
 
     await shows('Revelar');
     expect(text()).toContain('Ref v1');
@@ -193,7 +183,7 @@ describe('tela Revisão', () => {
   it('cada apresentação começa escondida e com lacunas novas, mesmo no mesmo passo', async () => {
     await open(entry(2));
     await shows('Revelar');
-    expect(verse()).toBe('“ segunda, terceira quarta.”');
+    expect(verse()).toBe('“ , terceira quarta.”');
     await click('Revelar');
     await shows('Como foi?');
 
@@ -203,11 +193,11 @@ describe('tela Revisão', () => {
 
     await shows('Revelar');
     expect(text()).not.toContain('Como foi?');
-    expect(verse()).toBe('“Quinta , terceira quarta.”');
+    expect(verse()).toBe('“Quinta , quarta.”');
   });
 
   it('desativa as respostas enquanto grava e conta um toque só', async () => {
-    await open(entry(4));
+    await open(entry(3));
     await click('Revelar');
     await shows('Como foi?');
     let finish!: () => void;
@@ -226,7 +216,7 @@ describe('tela Revisão', () => {
   });
 
   it('falha ao gravar avisa, mantém os três botões e permite tentar de novo', async () => {
-    await open(entry(4));
+    await open(entry(3));
     await click('Revelar');
     await shows('Como foi?');
     vi.spyOn(store, 'recordReview').mockRejectedValueOnce(new Error('sem espaço'));
@@ -276,7 +266,7 @@ describe('tela Revisão', () => {
   });
 
   it('toque duplo em "De cor" não aperta o "Continuar" do próximo', async () => {
-    await open(entry(4, 'a', 1), entry(1, 'b', 2));
+    await open(entry(3, 'a', 1), entry(1, 'b', 2));
     await click('Revelar');
     await click('De cor');
     await shows('Ref b');
@@ -291,7 +281,7 @@ describe('tela Revisão', () => {
   });
 
   it('toque duplo em "De cor" não revela o próximo', async () => {
-    await open(entry(4, 'a', 1), entry(2, 'b', 2));
+    await open(entry(3, 'a', 1), entry(2, 'b', 2));
     await click('Revelar');
     await click('De cor');
     await shows('Ref b');
@@ -319,7 +309,7 @@ describe('tela Revisão', () => {
     await click('Revelar');
     await click('Esqueci'); // passo 2 → 1
     await click('Continuar');
-    for (let step = 2; step <= 4; step++) {
+    for (let step = 2; step <= 3; step++) {
       await click('Revelar');
       await click('De cor');
     }
@@ -350,9 +340,8 @@ describe('tela Revisão', () => {
 
   it.each([
     [1, 'Leia em voz alta', [true, true, true, true]],
-    [2, '3 de 4 palavras visíveis', [false, true, true, true]],
-    [3, 'Só a primeira letra', [false, false, false, false]],
-    [4, 'Só a referência', [false, false, false, false]],
+    [2, '2 de 4 palavras visíveis', [false, false, true, true]],
+    [3, 'Só a referência', [false, false, false, false]],
   ] as const)('passo %s: legenda e arco antes de revelar', async (step, expected, ticks) => {
     await open(entry(step));
 
@@ -421,7 +410,7 @@ describe('tela Revisão', () => {
   }
 
   it('sair enquanto grava a última resposta não leva de volta para Hoje', async () => {
-    await open(entry(4, 'a', 1));
+    await open(entry(3, 'a', 1));
     await click('Revelar');
     await shows('Como foi?');
     let finish!: () => void;

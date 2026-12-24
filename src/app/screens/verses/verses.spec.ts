@@ -72,12 +72,12 @@ describe('tela Meus versículos', () => {
 
   it('mostra referência, tradução, passo e a próxima revisão, na ordem de criação', async () => {
     await open(
-      entry(6, { step: 4, dueOn: '2027-01-02' }),
+      entry(6, { step: 3, dueOn: '2027-01-02' }),
       entry(1),
       entry(2, { step: 2 }),
-      entry(3, { step: 4, dueOn: '2026-12-20' }),
-      entry(4, { step: 3, dueOn: '2026-12-23' }),
-      entry(5, { step: 4, dueOn: '2026-12-24' }),
+      entry(3, { step: 3, dueOn: '2026-12-20' }),
+      entry(4, { step: 2, dueOn: '2026-12-23' }),
+      entry(5, { step: 3, dueOn: '2026-12-24' }),
     );
 
     await shows('Ref 1');
@@ -87,13 +87,14 @@ describe('tela Meus versículos', () => {
       row.querySelector('.next')!.textContent,
       row.querySelectorAll('.ticks .lit').length,
     ]);
+    expect(element.querySelectorAll('li:first-child .ticks i')).toHaveLength(3);
     expect(rows).toEqual([
-      ['Ref 1', 'BT · Ler', 'novo', 1],
+      ['Ref 1', 'BT · Escrever', 'novo', 1],
       ['Ref 2', 'BT · Completar', 'hoje', 2],
-      ['Ref 3', 'BT · Recitar', 'hoje', 4],
-      ['Ref 4', 'BT · Lembrar', 'hoje', 3],
-      ['Ref 5', 'BT · Recitar', 'amanhã', 4],
-      ['Ref 6', 'BT · Recitar', 'em 10 dias', 4],
+      ['Ref 3', 'BT · De cor', 'hoje', 3],
+      ['Ref 4', 'BT · Completar', 'hoje', 2],
+      ['Ref 5', 'BT · De cor', 'amanhã', 3],
+      ['Ref 6', 'BT · De cor', 'em 10 dias', 3],
     ]);
   });
 
@@ -138,7 +139,7 @@ describe('tela Meus versículos', () => {
   });
 
   it('recalcula ao voltar no dia seguinte', async () => {
-    await open(entry(1, { step: 4, dueOn: '2026-12-24' }));
+    await open(entry(1, { step: 3, dueOn: '2026-12-24' }));
     await shows('amanhã');
 
     vi.setSystemTime(new Date(2026, 11, 24, 12, 0));

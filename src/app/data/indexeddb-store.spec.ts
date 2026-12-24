@@ -1,6 +1,6 @@
 import { forceCloseDatabase } from 'fake-indexeddb';
 import { openDB } from 'idb';
-import { Entry, Review, Verse } from '../core/model';
+import { Attempt, Entry, Review, Verse } from '../core/model';
 import { IndexedDbStore } from './indexeddb-store';
 
 let databases = 0;
@@ -29,6 +29,40 @@ function entry(id: string, verse: Partial<Verse> = {}): Entry {
 function review(id: string, instant = at): Review {
   return { id, verseId: 'v1', step: 1, answer: 'byHeart', at: instant };
 }
+
+/** Um banco como a versão 1 do app deixou: um versículo em cada um dos quatro passos antigos. */
+async function openVersion1(name: string) {
+  const old = await openDB(name, 1, {
+    upgrade(db) {
+      db.createObjectStore('verses', { keyPath: 'id' });
+      db.createObjectStore('progress', { keyPath: 'verseId' });
+      db.createObjectStore('reviews', { keyPath: 'id' }).createIndex('at', 'at');
+      db.createObjectStore('settings');
+    },
+  });
+  for (const step of [1, 2, 3, 4]) {
+    await old.put('verses', entry(`v${step}`).verse);
+    await old.put('progress', oldProgress(step));
+    await old.put('reviews', oldReview(step));
+  }
+  await old.put('settings', { translationId: 'onbv' }, 'settings');
+  return old;
+}
+
+const oldProgress = (step: number) => ({
+  verseId: `v${step}`,
+  step,
+  dueOn: step > 2 ? `2026-12-2${step}` : null,
+  memory: step > 2 ? { stability: step + 0.5, dueAt: at, lastReviewAt: null } : null,
+  updatedAt: `2026-12-1${step}T12:00:00.000Z`,
+});
+const oldReview = (step: number) => ({
+  id: `r${step}`,
+  verseId: `v${step}`,
+  step,
+  answer: 'byHeart',
+  at,
+});
 
 function stubStorage(storage: unknown): void {
   Object.defineProperty(navigator, 'storage', { configurable: true, value: storage });
@@ -207,13 +241,111 @@ describe('IndexedDbStore', () => {
 
   it('tenta abrir o banco de novo depois de uma abertura que falhou', async () => {
     const name = newName();
-    (await openDB(name, 2)).close(); // versão mais nova que a do app: abrir falha
+    (await openDB(name, 3)).close(); // versão mais nova que a do app: abrir falha
     const store = new IndexedDbStore(name);
     await expect(store.listEntries()).rejects.toMatchObject({ name: 'VersionError' });
 
     await new Promise((resolve) => (indexedDB.deleteDatabase(name).onsuccess = resolve));
 
     expect(await store.listEntries()).toEqual([]);
+  });
+
+  describe('banco da versão 1', () => {
+    it('converte os passos e mantém todo o resto', async () => {
+      const name = newName();
+      (await openVersion1(name)).close();
+
+      const { verses, progress, reviews, settings } = await new IndexedDbStore(name).readAll();
+
+      expect(progress).toEqual([
+        { ...oldProgress(1), step: 1 },
+        { ...oldProgress(2), step: 2 },
+        { ...oldProgress(3), step: 2 },
+        { ...oldProgress(4), step: 3 },
+      ]);
+      expect(verses).toEqual(['v1', 'v2', 'v3', 'v4'].map((id) => entry(id).verse));
+      expect(reviews).toEqual([1, 2, 3, 4].map(oldReview));
+      expect(settings).toEqual({ translationId: 'onbv' });
+      expect(await new IndexedDbStore(name).listReviews('v4')).toEqual([oldReview(4)]);
+    });
+
+    it('converte uma vez só', async () => {
+      const name = newName();
+      (await openVersion1(name)).close();
+      const converted = await new IndexedDbStore(name).readAll();
+
+      expect(await new IndexedDbStore(name).readAll()).toEqual(converted);
+    });
+
+    it('se a conversão falha no meio, nada muda e a próxima abertura converte', async () => {
+      const name = newName();
+      (await openVersion1(name)).close();
+      const put = IDBObjectStore.prototype.put;
+      let puts = 0;
+      const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+        this: IDBObjectStore,
+        ...args
+      ) {
+        if (++puts === 3) throw new Error('sem espaço');
+        return put.apply(this, args);
+      });
+      const store = new IndexedDbStore(name);
+
+      await expect(store.readAll()).rejects.toMatchObject({ name: 'AbortError' });
+      spy.mockRestore();
+      const old = await openDB(name);
+      expect(old.version).toBe(1);
+      expect(await old.getAll('progress')).toEqual([1, 2, 3, 4].map(oldProgress));
+      old.close();
+
+      const steps = (await store.readAll()).progress.map(({ step }) => step);
+      expect(steps).toEqual([1, 2, 2, 3]);
+    });
+
+    it('espera a janela com a versão antiga fechar e então converte', async () => {
+      const name = newName();
+      const old = await openVersion1(name);
+      const entries = new IndexedDbStore(name).listEntries();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect((await old.get('progress', 'v4')).step).toBe(4);
+
+      old.close();
+
+      expect((await entries).map(({ progress }) => progress.step)).toEqual([1, 2, 2, 3]);
+    });
+  });
+
+  it('fecha a conexão para uma versão mais nova do app poder abrir', async () => {
+    const name = newName();
+    const store = new IndexedDbStore(name);
+    await store.saveEntries([entry('v1')]);
+
+    const newer = await openDB(name, 3);
+
+    expect(newer.version).toBe(3);
+    newer.close();
+    await expect(store.listEntries()).rejects.toMatchObject({ name: 'VersionError' });
+  });
+
+  it('listReviews dá as do versículo, da mais antiga à mais recente, com a tentativa', async () => {
+    const store = newStore();
+    const attempt: Attempt = {
+      words: 3,
+      misses: [{ index: 1, word: 'de', kind: 'wrong', typed: 'xz' }],
+      slips: 1,
+      seconds: 12,
+    };
+    const late = { ...review('r1', '2026-12-24T12:00:00.000Z'), attempt };
+    const early = review('r2', '2026-12-22T12:00:00.000Z');
+    const other = { ...review('r3'), verseId: 'v10' };
+    for (const item of [late, other, early]) {
+      await store.recordReview(entry(item.verseId).progress, item);
+    }
+    const byIndex = vi.spyOn(IDBIndex.prototype, 'getAll');
+
+    expect(await store.listReviews('v1')).toEqual([early, late]);
+    expect(await store.listReviews('nada')).toEqual([]);
+    expect(byIndex).toHaveBeenCalledTimes(2);
   });
 
   it('reabre o banco quando o navegador fecha a conexão', async () => {

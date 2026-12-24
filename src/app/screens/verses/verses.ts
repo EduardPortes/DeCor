@@ -1,14 +1,12 @@
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { daysBetween, localDay } from '../../core/local-day';
-import { describeDays } from '../../core/memorizer';
-import { Entry, Progress, Step } from '../../core/model';
+import { describeDays, STEP_NAMES } from '../../core/memorizer';
+import { Entry, Progress } from '../../core/model';
 import { creditOf, Credits } from '../../ui/credits';
 import { TabBar } from '../../ui/tab-bar';
 import { PackCatalog, Translation } from '../../use-cases/pack-catalog';
 import { Verses } from '../../use-cases/verses';
-
-const STEPS: Record<Step, string> = { 1: 'Ler', 2: 'Completar', 3: 'Lembrar', 4: 'Recitar' };
 
 interface Row {
   id: string;
@@ -165,13 +163,13 @@ export class VersesScreen {
 }
 
 function toRow({ verse, progress }: Entry, today: string): Row {
-  const step = STEPS[progress.step];
+  const step = STEP_NAMES[progress.step];
   return {
     id: verse.id,
     reference: verse.reference,
     detail: verse.translation ? `${verse.translation} · ${step}` : step,
     next: nextReview(progress, today),
-    ticks: [1, 2, 3, 4].map((tick) => tick <= progress.step),
+    ticks: [1, 2, 3].map((tick) => tick <= progress.step),
   };
 }
 

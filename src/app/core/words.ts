@@ -26,13 +26,20 @@ export function splitWords(text: string): Word[] {
   return words;
 }
 
-/** Marca um quarto das palavras (ao menos uma), sorteando primeiro entre as de 4 letras ou mais. */
-export function pickHidden(words: Word[], random: () => number): boolean[] {
+/**
+ * Marca metade das palavras, arredondada para cima. Sorteia primeiro entre as difíceis (`hard`,
+ * por índice), depois entre as de 4 letras ou mais e só então entre as curtas.
+ */
+export function pickHidden(words: Word[], random: () => number, hard: number[] = []): boolean[] {
+  const first: number[] = [];
   const long: number[] = [];
   const short: number[] = [];
-  words.forEach((word, i) => (countLetters(word.core) >= 4 ? long : short).push(i));
-  const count = Math.max(1, Math.ceil(words.length * 0.25));
-  const chosen = new Set([...shuffle(long, random), ...shuffle(short, random)].slice(0, count));
+  words.forEach((word, i) => {
+    const group = hard.includes(i) ? first : countLetters(word.core) >= 4 ? long : short;
+    group.push(i);
+  });
+  const order = [first, long, short].flatMap((group) => shuffle(group, random));
+  const chosen = new Set(order.slice(0, Math.ceil(words.length / 2)));
   return words.map((_, i) => chosen.has(i));
 }
 

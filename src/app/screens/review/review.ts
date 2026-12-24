@@ -183,8 +183,6 @@ export class ReviewScreen {
         return `${visible} de ${total} ${noun}`;
       }
       case 3:
-        return 'Só a primeira letra';
-      case 4:
         return 'Só a referência';
     }
   });
@@ -215,7 +213,7 @@ export class ReviewScreen {
     const card = this.card();
     if (!card || !this.footer.ready()) return;
     this.card.set({ ...card, hints: this.session.hints(new Date()) });
-    if (card.entry.progress.step > 2) this.usage.viewed(card.entry.verse.source);
+    if (card.entry.progress.step === 3) this.usage.viewed(card.entry.verse.source);
     this.footer.changed();
   }
 
@@ -249,7 +247,7 @@ export class ReviewScreen {
     }
     const words = splitWords(entry.verse.text);
     this.card.set({ entry, words, hidden: pickHidden(words, Math.random), hints: null });
-    // Nos passos 3 e 4 o texto só é exibido ao revelar.
+    // No passo 3 o texto só é exibido ao revelar.
     if (entry.progress.step <= 2) this.usage.viewed(entry.verse.source);
     const body = this.body()?.nativeElement; // pode não ter sido desenhado ainda
     if (body) body.scrollTop = 0;

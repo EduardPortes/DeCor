@@ -24,7 +24,7 @@ function entry(id: string, progress: Partial<Progress> = {}, verse: Partial<Vers
   };
 }
 
-const done = { step: 4, dueOn: '2026-12-24' } as const;
+const done = { step: 3, dueOn: '2026-12-24' } as const;
 
 describe('Today', () => {
   let store: VerseStore;
@@ -40,7 +40,7 @@ describe('Today', () => {
     const record: Review = {
       id: crypto.randomUUID(),
       verseId: item.verse.id,
-      step: 4,
+      step: 3,
       answer: 'byHeart',
       at: at.toISOString(),
     };
@@ -52,7 +52,7 @@ describe('Today', () => {
   });
 
   it('conta o que falta e mostra o próximo', async () => {
-    const due = entry('vencido', { step: 4, dueOn: '2026-12-23' });
+    const due = entry('vencido', { step: 3, dueOn: '2026-12-23' });
     await store.saveEntries([entry('novo'), due, entry('depois', done)]);
 
     expect(await today.summary(now)).toEqual({ remaining: 2, doneToday: 0, next: due });
