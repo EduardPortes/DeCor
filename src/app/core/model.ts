@@ -33,7 +33,7 @@ export interface Review {
   at: string;
 }
 export interface Settings {
-  translationId: string; // padrão: 'bl'
+  translationId: string; // padrão: '', ainda sem escolha
 }
 export interface Entry {
   verse: Verse;

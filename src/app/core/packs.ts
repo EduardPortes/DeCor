@@ -1,0 +1,106 @@
+export interface Pack {
+  id: string;
+  title: string;
+  references: readonly string[]; // no formato de `formatReference`
+}
+
+export const PACKS: readonly Pack[] = [
+  {
+    id: 'primeiros-passos',
+    title: 'Primeiros passos',
+    references: [
+      'João 3:16',
+      'Romanos 3:23',
+      'Romanos 6:23',
+      'Romanos 5:8',
+      'Efésios 2:8-9',
+      'João 14:6',
+      'Romanos 10:9',
+      '2 Coríntios 5:17',
+      '1 João 1:9',
+      'Mateus 11:28',
+    ],
+  },
+  {
+    id: 'ansiedade-e-paz',
+    title: 'Ansiedade e paz',
+    references: [
+      'Filipenses 4:6-7',
+      '1 Pedro 5:7',
+      'Mateus 6:33',
+      'Mateus 6:34',
+      'João 14:27',
+      'Isaías 41:10',
+      'Isaías 26:3',
+      'Salmos 55:22',
+      'Salmos 94:19',
+      '2 Timóteo 1:7',
+    ],
+  },
+  {
+    id: 'fe',
+    title: 'Fé',
+    references: [
+      'Hebreus 11:1',
+      'Hebreus 11:6',
+      'Romanos 10:17',
+      '2 Coríntios 5:7',
+      'Marcos 9:23',
+      'Marcos 11:24',
+      'Tiago 2:17',
+      'Gálatas 2:20',
+      'Efésios 6:16',
+      '1 João 5:4',
+    ],
+  },
+  {
+    id: 'oracao',
+    title: 'Oração',
+    references: [
+      'Mateus 7:7',
+      'Mateus 6:6',
+      '1 Tessalonicenses 5:17',
+      'Jeremias 33:3',
+      'Tiago 5:16',
+      '1 João 5:14',
+      'João 15:7',
+      'Colossenses 4:2',
+      'Salmos 145:18',
+      'Romanos 8:26',
+    ],
+  },
+  {
+    id: 'sabedoria',
+    title: 'Sabedoria',
+    references: [
+      'Provérbios 3:5-6',
+      'Provérbios 1:7',
+      'Provérbios 4:23',
+      'Provérbios 9:10',
+      'Provérbios 15:1',
+      'Provérbios 16:3',
+      'Provérbios 27:17',
+      'Tiago 1:5',
+      'Eclesiastes 3:1',
+      'Salmos 90:12',
+    ],
+  },
+  {
+    id: 'salmos-conhecidos',
+    title: 'Salmos conhecidos',
+    references: [
+      'Salmos 23:1',
+      'Salmos 1:1',
+      'Salmos 19:1',
+      'Salmos 27:1',
+      'Salmos 34:8',
+      'Salmos 37:5',
+      'Salmos 46:1',
+      'Salmos 91:1',
+      'Salmos 100:5',
+      'Salmos 119:11',
+      'Salmos 119:105',
+      'Salmos 121:1-2',
+    ],
+  },
+];

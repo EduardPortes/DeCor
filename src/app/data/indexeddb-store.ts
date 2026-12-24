@@ -13,7 +13,7 @@ type Write<S extends StoreNames<DecorDb>> = (
   tx: IDBPTransaction<DecorDb, S[], 'readwrite'>,
 ) => Promise<void>;
 
-const defaultSettings = (): Settings => ({ translationId: 'bl' });
+const defaultSettings = (): Settings => ({ translationId: '' });
 
 export class IndexedDbStore extends VerseStore {
   private connection: Promise<IDBPDatabase<DecorDb>> | null = null;

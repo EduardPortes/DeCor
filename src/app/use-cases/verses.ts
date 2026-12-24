@@ -1,12 +1,13 @@
 import { inject, Injectable } from '@angular/core';
 import { newProgress } from '../core/memorizer';
-import { Entry, Verse } from '../core/model';
+import { Entry, Verse, VerseSource } from '../core/model';
 import { VerseStore } from '../data/verse-store';
 
 export interface NewVerse {
   reference: string;
   translation: string;
   text: string;
+  source?: VerseSource;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -42,8 +43,14 @@ export class Verses {
   }
 }
 
-function trim({ reference, translation, text }: NewVerse): NewVerse {
-  return { reference: reference.trim(), translation: translation.trim(), text: text.trim() };
+function trim(item: NewVerse): NewVerse {
+  const { reference, translation, text } = item;
+  return {
+    ...item,
+    reference: reference.trim(),
+    translation: translation.trim(),
+    text: text.trim(),
+  };
 }
 
 function keyOf({ reference, translation }: NewVerse | Verse): string {

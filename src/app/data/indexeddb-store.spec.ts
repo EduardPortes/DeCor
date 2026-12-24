@@ -132,7 +132,7 @@ describe('IndexedDbStore', () => {
 
   it('usa a tradução padrão em banco vazio e guarda a escolhida', async () => {
     const store = newStore();
-    expect(await store.loadSettings()).toEqual({ translationId: 'bl' });
+    expect(await store.loadSettings()).toEqual({ translationId: '' });
 
     await store.saveSettings({ translationId: 'onbv' });
 
