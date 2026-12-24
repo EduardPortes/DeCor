@@ -317,7 +317,7 @@ describe('tela Revisão', () => {
   it('ao revelar, o arco acende, a pergunta aparece e o fundo muda', async () => {
     await open(entry(3));
     await shows('Revelar');
-    const screen = element.closest('app-review') ?? element;
+    const screen = element;
     expect(screen.classList).not.toContain('revealed');
 
     await click('Revelar');

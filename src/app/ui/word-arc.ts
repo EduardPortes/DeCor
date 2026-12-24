@@ -64,9 +64,6 @@ const SPREAD_MS = 250;
     .lit .on {
       opacity: 1;
     }
-    .lit .off {
-      opacity: 0;
-    }
     .under {
       position: absolute;
       top: 62%;

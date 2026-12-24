@@ -158,7 +158,7 @@ export class ReviewScreen {
   protected readonly saving = signal(false);
   protected readonly loadFailed = signal(false);
   protected readonly saveFailed = signal(false);
-  private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
+  private readonly body = viewChild<ElementRef<HTMLElement>>('body');
 
   /** Uma marca por palavra: acesa quando ela está à vista. Só booleanos, sem o texto. */
   protected readonly lit = computed<boolean[]>(() => {
@@ -256,7 +256,8 @@ export class ReviewScreen {
     }
     const words = splitWords(entry.verse.text);
     this.card.set({ entry, words, hidden: pickHidden(words, Math.random), hints: null });
-    this.body().nativeElement.scrollTop = 0;
+    const body = this.body()?.nativeElement; // pode não ter sido desenhado ainda
+    if (body) body.scrollTop = 0;
     this.footerChangedAt = performance.now();
   }
 }

@@ -52,6 +52,13 @@ describe('WordArc', () => {
     expect(width(element)).toBeCloseTo(spacing / 2);
   });
 
+  it('a marca apagada continua à vista até a acesa cobri-la', async () => {
+    const element = await render([true]);
+    const off = element.querySelector('.off')!;
+
+    expect(getComputedStyle(off).opacity).not.toBe('0');
+  });
+
   it('acende em sequência, terminando em até 400 ms', async () => {
     const element = await render(Array(90).fill(true));
     const delays = ticks(element).map((tick) =>
