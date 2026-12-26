@@ -5,6 +5,19 @@ import { parseReference, Reference } from './reference';
 /** `text`: escrever o versículo; `place`: "Onde está?", do texto para a referência. */
 export type Exercise = 'text' | 'place';
 
+/** Algarismos que cabem no Capítulo e no Versículo do formulário. */
+export const MAX_PLACE_DIGITS = 3;
+
+/**
+ * A referência que se pode perguntar; `null` se o app não a entende ou se a resposta não caberia
+ * no formulário, como em "João 3:1618". As duas são tratadas igual: só o texto é treinado.
+ */
+export function askableReference(input: string): Reference | null {
+  const reference = parseReference(input);
+  const limit = 10 ** MAX_PLACE_DIGITS;
+  return reference && reference.chapter < limit && reference.from < limit ? reference : null;
+}
+
 /** Em um trecho, vale o versículo em que ele começa. */
 export function ratePlace(
   ref: Reference,
@@ -20,7 +33,7 @@ export function ratePlace(
  */
 export function exerciseFor({ verse, progress }: Entry, today: string): Exercise | null {
   const text = isTextDue(progress, today);
-  if (!isPlaceActive(progress) || !parseReference(verse.reference)) return text ? 'text' : null;
+  if (!isPlaceActive({ verse, progress })) return text ? 'text' : null;
 
   const placeOn = placeDueOn(progress);
   const place = placeOn <= today;
@@ -31,9 +44,10 @@ export function exerciseFor({ verse, progress }: Entry, today: string): Exercise
   return text ? 'text' : place ? 'place' : null;
 }
 
-/** Só depois de recitar; se o texto volta a um passo anterior, a referência espera. */
-export function isPlaceActive({ step, dueOn }: Progress): boolean {
-  return step === 3 && dueOn !== null;
+/** Só depois de recitar, se dá para perguntá-la; se o texto volta a um passo anterior, ela espera. */
+export function isPlaceActive({ verse, progress }: Entry): boolean {
+  const recited = progress.step === 3 && progress.dueOn !== null;
+  return recited && askableReference(verse.reference) !== null;
 }
 
 /** Venceu, ou ainda não chegou ao fim de De cor. */
@@ -53,7 +67,7 @@ export function placeDueOn({ place, updatedAt }: Progress): string {
  */
 export function withPlace(verse: Verse, before: Progress, after: Progress): Progress {
   const recited = before.step === 3 && after.step === 3;
-  if (after.place || !recited || !parseReference(verse.reference)) return after;
+  if (after.place || !recited || !askableReference(verse.reference)) return after;
   const dueOn = before.dueOn === null ? dayAfter(after.updatedAt) : placeDueOn(before);
   return { ...after, place: { dueOn, memory: null } };
 }

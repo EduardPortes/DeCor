@@ -167,6 +167,17 @@ describe('answerPlace', () => {
     expect(m.answerPlace(first, 'byHeart', tomorrow).place?.startedOn).toBe(localDay(now));
   });
 
+  it('o primeiro dia vale para quem não tem memória, e não se inventa para quem já tem', () => {
+    const { place } = m.answerPlace(recited, 'byHeart', now);
+    const later = minutesAfter(now, 24 * 60);
+    const stale = { ...recited, place: { ...recited.place!, startedOn: '2026-01-01' } };
+    expect(m.answerPlace(stale, 'byHeart', later).place?.startedOn).toBe(localDay(later));
+
+    const { startedOn: _, ...old } = place!;
+    const answered = m.answerPlace({ ...recited, place: old }, 'byHeart', later);
+    expect(answered.place).not.toHaveProperty('startedOn');
+  });
+
   it('responder o texto não muda place', () => {
     const { place } = m.answerPlace(recited, 'byHeart', now);
     for (const step of [1, 2, 3] as Step[]) {

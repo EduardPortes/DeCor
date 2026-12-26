@@ -12,8 +12,8 @@ import {
 import { Router } from '@angular/router';
 import { STEP_NAMES } from '../../core/memorizer';
 import { Answer, Entry, PlaceAttempt, Step } from '../../core/model';
-import { Exercise, ratePlace } from '../../core/place';
-import { formatReference, parseReference, Reference } from '../../core/reference';
+import { askableReference, Exercise, ratePlace } from '../../core/place';
+import { formatReference, Reference } from '../../core/reference';
 import { finished, forget, rate, startTyping, typeLetter, Typing } from '../../core/typing';
 import { pickHidden, splitWords } from '../../core/words';
 import { LetterInput } from '../../ui/letter-input';
@@ -30,7 +30,7 @@ import { UsageReport } from '../../use-cases/usage-report';
 interface Card {
   entry: Entry;
   exercise: Exercise;
-  reference: Reference | null; // null = referência livre, nunca perguntada
+  reference: Reference | null; // null = nunca é perguntada
   hidden: boolean[];
   first: boolean; // a primeira deste passo nesta visita: a legenda explica o que fazer
 }
@@ -123,7 +123,7 @@ const UNKNOWN: Place = { book: '', chapter: 0, verse: 0 }; // "Não lembro"
     </main>
 
     <footer class="actions">
-      @if (saveFailed() && phase() === 'result') {
+      @if (saveFailed()) {
         <p role="alert">Não consegui salvar. Tente de novo.</p>
       }
       @if (loadFailed()) {
@@ -580,7 +580,10 @@ export class ReviewScreen {
     if (entry.progress.step === 3) this.usage.viewed(entry.verse.source);
     this.save(); // já: sair durante a referência não pode perder o texto
     if (entry.progress.step === 3 || !reference) this.phase.set('result');
-    else this.ask('place');
+    else {
+      this.ask('place');
+      this.placeForm()?.ignoreTyping(); // quem digitava ainda não viu que o texto acabou
+    }
   }
 
   /** Mostra o formulário já com o cursor no Livro, se o teclado estiver aberto. */
@@ -605,6 +608,7 @@ export class ReviewScreen {
 
     if (learning) {
       this.footer.changed();
+      if (this.saveFailed()) this.save(); // o texto, que não tinha sido gravado
       this.note = { place, at };
       this.saveNote();
     } else {
@@ -663,7 +667,7 @@ export class ReviewScreen {
     if (this.destroyRef.destroyed) return;
 
     const exercise = this.session.exercise()!;
-    const reference = parseReference(entry.verse.reference);
+    const reference = askableReference(entry.verse.reference);
     const words = splitWords(entry.verse.text);
     const hidden = step === 2 ? pickHidden(words, Math.random, hard) : [];
     const first = !this.introduced.has(step);

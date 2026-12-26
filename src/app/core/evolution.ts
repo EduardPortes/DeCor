@@ -1,6 +1,6 @@
 import { Answer, Miss, Review, Step } from './model';
-import { ratePlace } from './place';
-import { formatReference, parseReference } from './reference';
+import { askableReference, ratePlace } from './place';
+import { formatReference } from './reference';
 import { splitWords, Word } from './words';
 
 export interface EvolutionPoint {
@@ -68,10 +68,10 @@ export function evolutionOf(text: string, reviews: Review[]): Evolution {
 
 /**
  * Julga cada resposta pela referência de agora; as dadas ao aprender não contam. `null` se o app
- * não entende a referência, porque ela nunca é perguntada.
+ * não a pergunta (veja `askableReference`).
  */
 export function placeEvolutionOf(reference: string, reviews: Review[]): PlaceEvolution | null {
-  const ref = parseReference(reference);
+  const ref = askableReference(reference);
   if (!ref) return null;
   const given = reviews
     .flatMap(({ at, place }) => (place && !place.learning ? [{ at, place }] : []))

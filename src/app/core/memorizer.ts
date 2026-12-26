@@ -69,11 +69,12 @@ export async function createMemorizer(): Promise<Memorizer> {
     answerPlace(progress, answer, now) {
       const { days, memory } = recall(progress.place?.memory ?? null, answer, now);
       const today = localDay(now);
-      const startedOn = progress.place?.startedOn ?? today;
+      // Um cartão que já tem memória, mas não tem o dia, não estreou hoje.
+      const startedOn = progress.place?.memory ? progress.place.startedOn : today;
       return {
         ...progress,
         updatedAt: now.toISOString(),
-        place: { dueOn: addDays(today, days), memory, startedOn },
+        place: { dueOn: addDays(today, days), memory, ...(startedOn && { startedOn }) },
       };
     },
   };

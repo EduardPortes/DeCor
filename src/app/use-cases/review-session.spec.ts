@@ -527,6 +527,9 @@ describe('ReviewSession', () => {
         await expect(session.notePlace(right, now)).rejects.toThrow('Não há versículo');
         await begin(entry('v1'));
         await expect(session.notePlace(right, now)).rejects.toThrow('referência');
+        const wide = { ...entry('v1'), verse: { ...entry('v1').verse, reference: 'João 3:1618' } };
+        await begin(wide);
+        await expect(session.notePlace(right, now)).rejects.toThrow('referência');
         expect(await reviews()).toEqual([]);
       });
     });

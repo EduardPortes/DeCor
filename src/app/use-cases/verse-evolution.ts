@@ -6,7 +6,7 @@ import { VerseStore } from '../data/verse-store';
 export interface FoundVerse {
   entry: Entry;
   evolution: Evolution;
-  place: PlaceEvolution | null; // `null` = referência que o app não entende
+  place: PlaceEvolution | null; // `null` = referência que nunca é perguntada
 }
 
 /** Um versículo e o que as tentativas dele mostram. */

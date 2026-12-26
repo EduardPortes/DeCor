@@ -109,6 +109,12 @@ describe('Today', () => {
       });
     });
 
+    it('uma referência que não se pergunta não impede de terminar o dia', async () => {
+      const wide = placeDue('v1');
+      await store.saveEntries([{ ...wide, verse: { ...wide.verse, reference: 'João 3:1618' } }]);
+      expect(await today.summary(now)).toMatchObject({ remaining: 0, next: null });
+    });
+
     it('conta no máximo cinco referências novas por dia, também depois de respondê-las', async () => {
       const memorizer = await createMemorizer();
       const items = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(placeDue);

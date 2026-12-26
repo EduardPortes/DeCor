@@ -622,6 +622,7 @@ describe('tela Revisão', () => {
     };
     const fill = async (book: string, chapter: string, verseNumber: string) => {
       await vi.waitFor(() => expect(part('book')).not.toBeNull());
+      clock += 500; // passa o tempo em que as últimas letras do texto são ignoradas
       const values = { book, chapter, verse: verseNumber };
       for (const [name, value] of Object.entries(values)) {
         part(name).focus();
@@ -935,12 +936,40 @@ describe('tela Revisão', () => {
         await vi.waitFor(async () => expect(await reviews()).toHaveLength(2));
       });
 
-      it('se o texto não gravar, só avisa no resultado, sem perder a tentativa', async () => {
+      it('letras a mais no fim do texto não caem no Livro', async () => {
+        await open(learning(1));
+        await learnText();
+        await titled('Onde está?');
+        clock += 200;
+        part('book').value = 'o';
+        part('book').dispatchEvent(new InputEvent('input', { bubbles: true }));
+        await update();
+        expect(part('book').value).toBe('');
+        expect(document.activeElement).toBe(part('book'));
+      });
+
+      it('se o texto não gravar, avisa já na última e tenta de novo ao respondê-la', async () => {
         await open(learning(1));
         vi.spyOn(store, 'recordReview').mockRejectedValueOnce(new Error('sem espaço'));
         await learnText();
         await titled('Onde está?');
+        await vi.waitFor(() => expect(alert()).toBe('Não consegui salvar. Tente de novo.'));
+        expect(button('Tentar de novo')).toBeUndefined();
+
+        await respond('sl', '119', '11');
+        await captioned('Você acertou 4 de 4 A seguir: Completar');
         expect(alert()).toBe('');
+        expect(button('Continuar')).toBeDefined();
+        expect(await reviews()).toHaveLength(2);
+        expect((await store.getEntry('v1'))!.progress.step).toBe(2);
+      });
+
+      it('se o texto continuar sem gravar, o resultado deixa repetir sem perder nada', async () => {
+        await open(learning(1));
+        const fail = new Error('sem espaço');
+        vi.spyOn(store, 'recordReview').mockRejectedValueOnce(fail).mockRejectedValueOnce(fail);
+        await learnText();
+        await titled('Onde está?');
         await respond('sl', '119', '11');
         await has('Tentar de novo');
         expect(alert()).toBe('Não consegui salvar. Tente de novo.');
@@ -964,6 +993,33 @@ describe('tela Revisão', () => {
         await has('Continuar');
         expect(viewed.mock.calls).toEqual([[source]]);
       });
+    });
+
+    it('com uma referência que não cabe no formulário, só o texto, e a fila segue', async () => {
+      const wide = 'João 3:1618';
+      const recited = placed(wide, 'a', 1);
+      recited.progress.dueOn = '2026-12-23';
+      await open(
+        recited,
+        placed(wide, 'so-referencia', 2),
+        learning(3, wide, 'b', 3),
+        learning(2, wide, 'c', 4),
+        learning(1, wide, 'd', 5),
+        learning(1, 'Ref 1', 'e', 6),
+      );
+      const seen: string[] = [];
+      await has('Escrever');
+      // Cada resposta certa sobe um passo: 1 + 1 + 2 + 3 + 3 cartões.
+      for (let i = 0; i < 10; i++) {
+        expect(part('book')).toBeNull();
+        seen.push(title());
+        await writeAll();
+        await tap('Continuar');
+        if (i < 9) await vi.waitFor(() => expect(button('Continuar')).toBeUndefined());
+      }
+      await goesHome();
+      expect(seen.filter((name) => name === 'Ref 1')).toHaveLength(3);
+      expect((await reviews()).every(({ place }) => !place)).toBe(true);
     });
 
     it('em De cor e com referência livre, só o texto', async () => {

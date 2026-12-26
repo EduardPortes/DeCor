@@ -1,5 +1,7 @@
 import { Component, computed, ElementRef, inject, input, output, signal } from '@angular/core';
 import { Book, findBook, searchBooks } from '../core/books';
+import { MAX_PLACE_DIGITS } from '../core/place';
+import { Settle } from './settle';
 
 export interface Place {
   book: string; // código USFM
@@ -8,7 +10,6 @@ export interface Place {
 }
 export type PlacePart = keyof Place;
 
-const MAX_DIGITS = 3;
 const MAX_SUGGESTIONS = 3;
 /** Com menos que isto as sugestões dariam a resposta. Toda abreviação já tem duas letras. */
 const MIN_LETTERS = 2;
@@ -196,6 +197,8 @@ export class PlaceForm {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
+  private readonly takeover = new Settle(500);
+
   protected readonly bookText = signal('');
   private readonly chosen = signal<Book | null>(null);
   private readonly chapter = signal('');
@@ -207,24 +210,31 @@ export class PlaceForm {
     { name: 'verse', label: 'Versículo', text: this.verse },
   ] as const;
 
-  private readonly matches = computed(() => {
-    const letters = this.bookText().match(/\p{L}/gu) ?? [];
-    return letters.length >= MIN_LETTERS ? searchBooks(this.bookText()) : [];
+  /** O que foi digitado, sem o ponto de "1 Co.". */
+  private readonly query = computed(() => this.bookText().trim().replace(/\.$/, ''));
+  private readonly enough = computed(
+    () => (this.query().match(/\p{L}/gu) ?? []).length >= MIN_LETTERS,
+  );
+
+  /** Primeiro o que tem exatamente esse nome, que é também o que o retorno escolhe. */
+  private readonly matches = computed<Book[]>(() => {
+    if (!this.enough()) return [];
+    const exact = findBook(this.query());
+    const found = searchBooks(this.query());
+    return exact ? [exact, ...found.filter((book) => book !== exact)] : found;
   });
 
   protected readonly suggestions = computed(() =>
     this.chosen() ? [] : this.matches().slice(0, MAX_SUGGESTIONS),
   );
 
-  protected readonly unknownBook = computed(
-    () => (this.bookText().match(/\p{L}/gu) ?? []).length >= MIN_LETTERS && !this.matches().length,
-  );
+  protected readonly unknownBook = computed(() => this.enough() && this.matches().length === 0);
 
   /** O escolhido, o que tem exatamente esse nome ou o único que ainda serve. */
   private readonly book = computed<Book | null>(() => {
     const matches = this.matches();
     const only = matches.length === 1 ? matches[0] : null;
-    return this.chosen() ?? findBook(this.bookText()) ?? only;
+    return this.chosen() ?? findBook(this.query()) ?? only;
   });
 
   private readonly values = computed<Place>(() => ({
@@ -246,6 +256,14 @@ export class PlaceForm {
     if (field.value) field.select();
   }
 
+  /**
+   * Por um instante, o que cair no Livro ainda era do texto: some, sem mexer no foco nem no
+   * teclado.
+   */
+  ignoreTyping(): void {
+    this.takeover.changed();
+  }
+
   blur(): void {
     if (this.hasFocus()) (document.activeElement as HTMLElement).blur();
   }
@@ -259,8 +277,14 @@ export class PlaceForm {
   }
 
   protected typeBook(event: Event): void {
+    const field = event.target as HTMLInputElement;
+    if (!this.takeover.ready()) {
+      field.value = this.bookText();
+      event.stopPropagation(); // para quem usa o formulário, nada foi digitado
+      return;
+    }
     this.chosen.set(null);
-    this.bookText.set((event.target as HTMLInputElement).value);
+    this.bookText.set(field.value);
   }
 
   protected choose(book: Book): void {
@@ -278,11 +302,11 @@ export class PlaceForm {
 
   protected typeNumber(event: Event, part: 'chapter' | 'verse'): void {
     const field = event.target as HTMLInputElement;
-    const digits = field.value.replace(/\D/g, '').slice(0, MAX_DIGITS);
+    const digits = field.value.replace(/\D/g, '').slice(0, MAX_PLACE_DIGITS);
     // Direto no campo: se o valor não mudou, o Angular não o reescreve.
     if (field.value !== digits) field.value = digits;
     this[part].set(digits);
-    if (part === 'chapter' && digits.length === MAX_DIGITS) this.focus('verse');
+    if (part === 'chapter' && digits.length === MAX_PLACE_DIGITS) this.focus('verse');
   }
 
   /** Vai à próxima parte; no fim, confere ou volta à que falta. */

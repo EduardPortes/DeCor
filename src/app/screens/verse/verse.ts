@@ -239,18 +239,19 @@ export class VerseScreen {
     const { answers, right } = this.place()!;
     const total = answers.length;
     if (total > 0) return `Referência: ${right} de ${total} ${total === 1 ? 'certa' : 'certas'}`;
-    const { progress } = this.entry()!;
-    return progress.place || isPlaceActive(progress)
+    const entry = this.entry()!;
+    return entry.progress.place || isPlaceActive(entry)
       ? 'A referência ainda não foi perguntada.'
       : 'A referência entra na revisão depois que você recitar o texto.';
   });
 
   /** Vazio enquanto a referência está parada, porque a data guardada não vale. */
   protected readonly placeNext = computed(() => {
-    const { progress } = this.entry()!;
-    if (!isPlaceActive(progress)) return '';
-    const days = Math.max(0, daysBetween(this.today(), placeDueOn(progress)));
-    return `Próxima revisão ${describeDays(days)}`;
+    const entry = this.entry()!;
+    if (!isPlaceActive(entry)) return '';
+    const days = daysBetween(this.today(), placeDueOn(entry.progress));
+    // Vencida, pode não ser hoje: o texto passa na frente e há um limite de estreias por dia.
+    return `Próxima revisão ${days > 0 ? describeDays(days) : 'em breve'}`;
   });
 
   private readonly shownAnswers = computed(() => this.place()!.answers.slice(-MAX_MARKS));

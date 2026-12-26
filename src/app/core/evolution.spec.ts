@@ -139,6 +139,7 @@ describe('placeEvolutionOf', () => {
 
   it('é null para uma referência que o app não entende', () => {
     expect(placeEvolutionOf('Ref 1', [answered(1, ['PSA', 119, 11])])).toBeNull();
+    expect(placeEvolutionOf('João 3:1618', [answered(1, ['JHN', 3, 161])])).toBeNull();
   });
 
   it('julga as respostas da mais antiga à mais recente; só conta como certa a inteira', () => {

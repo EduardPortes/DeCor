@@ -63,7 +63,10 @@ describe('PlaceForm', () => {
     ['salmos', ['Salmos']],
     ['1co', ['1 Coríntios']],
     ['genesis', ['Gênesis']],
-    ['jo', ['Jó', 'João', 'Josué']],
+    ['jo', ['João', 'Jó', 'Josué']], // primeiro o que o retorno escolhe
+    ['jó', ['Jó', 'João', 'Josué']],
+    ['1 co.', ['1 Coríntios']],
+    ['sl.', ['Salmos']],
     ['zz', []],
   ])('com "%s" sugere %j', async (text, expected) => {
     await write('book', text);
@@ -98,6 +101,33 @@ describe('PlaceForm', () => {
     await fixture.whenStable();
     expect(field('book').value).toBe('fil');
     expect(suggestions()).toEqual(['Filipenses', 'Filemom']);
+  });
+
+  it('aceita um ponto depois da abreviação', async () => {
+    await write('book', '1 co. ');
+    await pressReturn('book');
+    expect(field('book').value).toBe('1 Coríntios');
+    expect(document.activeElement).toBe(field('chapter'));
+  });
+
+  it('ignora por meio segundo o que ainda era do texto, sem perder o foco', async () => {
+    let time = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => time);
+    let bubbled = 0;
+    element.addEventListener('input', () => bubbled++);
+    fixture.componentInstance.focus();
+    fixture.componentInstance.ignoreTyping();
+    time += 499;
+    await write('book', 'sl');
+    expect(field('book').value).toBe('');
+    expect(suggestions()).toEqual([]);
+    expect(bubbled).toBe(0); // não começa a contar o tempo
+    expect(document.activeElement).toBe(field('book'));
+
+    time += 1;
+    await write('book', 'sl');
+    expect(field('book').value).toBe('sl');
+    vi.restoreAllMocks();
   });
 
   it('ir para uma sugestão pela tecla Tab não a faz sumir', async () => {

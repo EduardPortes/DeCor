@@ -1,7 +1,14 @@
 import { addDays, localDay } from './local-day';
 import { createMemorizer, Memorizer, newProgress } from './memorizer';
 import { Answer, Entry, Progress } from './model';
-import { Exercise, exerciseFor, ratePlace, withPlace } from './place';
+import {
+  askableReference,
+  Exercise,
+  exerciseFor,
+  isPlaceActive,
+  ratePlace,
+  withPlace,
+} from './place';
 import { parseReference } from './reference';
 
 const noonOf = (day: string) => new Date(`${day}T12:00:00`);
@@ -53,6 +60,16 @@ describe('ratePlace', () => {
   });
 });
 
+describe('askableReference', () => {
+  it.each(['João 3:16', 'Salmos 119:176', 'João 3:16-1618', 'João 999:999'])('%s', (text) => {
+    expect(askableReference(text)).toEqual(parseReference(text));
+  });
+
+  it.each(['Ref 1', 'João 3', 'João 3:1618', 'João 1000:1'])('%s não se pergunta', (text) => {
+    expect(askableReference(text)).toBeNull();
+  });
+});
+
 describe('withPlace', () => {
   const step3 = { step: 3, updatedAt: daysAgo(0) } as const;
 
@@ -71,6 +88,7 @@ describe('withPlace', () => {
       answerText(entry({ step: 1 }), 'byHeart', now),
       answerText(entry({ step: 2 }), 'byHeart', now),
       answerText(entry(step3, 'Ref 1'), 'byHeart', now),
+      answerText(entry(step3, 'João 3:1618'), 'byHeart', now),
     ];
     for (const { progress } of none) expect(progress).not.toHaveProperty('place');
   });
@@ -136,6 +154,19 @@ describe('exerciseFor', () => {
       entry({ step: 3, dueOn, updatedAt, place: place('2026-12-01') }, 'Ref 1');
     expect(exerciseFor(free('2026-12-24'), today)).toBeNull();
     expect(exerciseFor(free(today), today)).toBe('text');
+  });
+
+  it('nem uma que o formulário não sabe escrever, mesmo com data guardada', () => {
+    for (const reference of ['João 3:1618', 'João 1234:5']) {
+      for (const step of [1, 2] as const) {
+        expect(exerciseFor(entry({ step }, reference), today)).toBe('text');
+      }
+      const known = (dueOn: string) =>
+        entry({ step: 3, dueOn, updatedAt, place: place('2026-12-01') }, reference);
+      expect(exerciseFor(known('2026-12-24'), today)).toBeNull();
+      expect(exerciseFor(known(today), today)).toBe('text');
+      expect(isPlaceActive(known(today))).toBe(false);
+    }
   });
 
   it('quem foi respondido hoje impede o outro hoje, mas não amanhã', () => {

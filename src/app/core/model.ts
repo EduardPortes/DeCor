@@ -23,7 +23,7 @@ export type MemoryState = Record<string, string | number | null>; // cartão do 
 export interface PlaceProgress {
   dueOn: string;
   memory: MemoryState | null; // null = ainda sem resposta
-  startedOn?: string; // dia da primeira resposta; ausente = ainda sem resposta
+  startedOn?: string; // dia da primeira resposta
 }
 export interface Progress {
   verseId: string;

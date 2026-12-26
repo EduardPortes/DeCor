@@ -3,9 +3,15 @@ import { stillInPlace } from '../core/evolution';
 import { daysBetween, localDay } from '../core/local-day';
 import { createMemorizer, describeDays, Memorizer, STEP_NAMES } from '../core/memorizer';
 import { Answer, Attempt, Entry, PlaceAttempt, Progress, Review } from '../core/model';
-import { Exercise, isTextDue, placeDueOn, ratePlace, withPlace } from '../core/place';
+import {
+  askableReference,
+  Exercise,
+  isTextDue,
+  placeDueOn,
+  ratePlace,
+  withPlace,
+} from '../core/place';
 import { buildQueue, QueueItem, requeue } from '../core/queue';
-import { parseReference } from '../core/reference';
 import { rate } from '../core/typing';
 import { splitWords } from '../core/words';
 import { VerseStore } from '../data/verse-store';
@@ -174,7 +180,7 @@ function newReview({ verse, progress }: Entry, answer: Answer, now: Date): Revie
 }
 
 function rateFor({ verse }: Entry, given: PlaceAttempt): Answer {
-  const reference = parseReference(verse.reference);
-  if (!reference) throw new Error('Este versículo tem uma referência livre.');
+  const reference = askableReference(verse.reference);
+  if (!reference) throw new Error('Este versículo tem uma referência que não se pergunta.');
   return ratePlace(reference, given);
 }

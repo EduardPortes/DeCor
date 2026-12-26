@@ -372,11 +372,11 @@ describe('tela de um versículo', () => {
       expect(partText()).toContain('Próxima revisão amanhã');
     });
 
-    it('uma data vencida é para hoje', async () => {
-      await save({}, { ...BY_HEART, place: { dueOn: '2026-12-20', memory: null } });
+    it.each(['2026-12-20', '2026-12-23'])('com a data em %s é para breve', async (dueOn) => {
+      await save({}, { ...BY_HEART, place: { dueOn, memory: null } });
       await open();
 
-      await vi.waitFor(() => expect(partText()).toContain('Próxima revisão hoje'));
+      await vi.waitFor(() => expect(partText()).toContain('Próxima revisão em breve'));
     });
 
     it.each<[string, Partial<Progress>]>([
