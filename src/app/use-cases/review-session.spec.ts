@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { newProgress } from '../core/memorizer';
-import { Answer, Attempt, Entry, Miss, Progress } from '../core/model';
+import { Answer, Attempt, Entry, Miss, PlaceAttempt, Progress } from '../core/model';
 import { IndexedDbStore } from '../data/indexeddb-store';
 import { VerseStore } from '../data/verse-store';
 import { ReviewSession } from './review-session';
@@ -292,6 +292,205 @@ describe('ReviewSession', () => {
       await session.advance();
 
       expect(await session.hardWords()).toEqual([2]);
+    });
+  });
+
+  describe('a referência', () => {
+    const yesterday = new Date(2026, 11, 22, 12, 0).toISOString();
+    const recited = (
+      id: string,
+      reference: string,
+      second: number,
+      progress: Partial<Progress>,
+    ) => {
+      const item = entry(id, second, { step: 3, updatedAt: yesterday, ...progress });
+      return { ...item, verse: { ...item.verse, reference } };
+    };
+    /** Só a referência venceu. */
+    const placeDue = (id: string, second = 0) =>
+      recited(id, 'João 3:16', second, {
+        dueOn: '2026-12-30',
+        place: { dueOn: '2026-12-23', memory: null },
+      });
+    const given = (verse: number, book = 'JHN'): PlaceAttempt => ({
+      book,
+      chapter: 3,
+      verse,
+      seconds: 5,
+      learning: false,
+    });
+    const right = given(16);
+    const unknown: PlaceAttempt = { ...right, book: '', chapter: 0, verse: 0 };
+    const perfect: Attempt = { words: 3, misses: [], slips: 0, seconds: 7 };
+
+    async function begin(...entries: Entry[]): Promise<void> {
+      await store.saveEntries(entries);
+      await session.start(now, true);
+    }
+
+    it('só aparece para a tela que aceita', async () => {
+      await store.saveEntries([placeDue('v1')]);
+      await session.start(now);
+      expect(session.current()).toBeNull();
+      expect(session.exercise()).toBeNull();
+
+      await session.start(now, true);
+      expect(session.exercise()).toBe('place');
+      expect(session.remaining()).toBe(1);
+    });
+
+    it('grava a resposta uma vez e mantém o versículo até advance', async () => {
+      const item = placeDue('v1');
+      await begin(item, entry('v2', 1));
+
+      const results = await Promise.all([
+        session.finishPlace(given(17), now),
+        session.finishPlace(right, now),
+      ]);
+
+      expect(results).toEqual(Array(2).fill({ answer: 'effort', next: 'amanhã' }));
+      expect(session.current()).toEqual(item);
+      expect(await reviews()).toEqual([
+        {
+          id: expect.any(String),
+          verseId: 'v1',
+          step: 3,
+          answer: 'effort',
+          at: now.toISOString(),
+          place: given(17),
+        },
+      ]);
+      expect((await store.getEntry('v1'))?.progress).toEqual({
+        ...item.progress,
+        updatedAt: now.toISOString(),
+        place: { dueOn: '2026-12-24', memory: expect.any(Object) },
+      });
+
+      await session.advance();
+      expect(session.current()?.verse.id).toBe('v2');
+      expect(session.exercise()).toBe('text');
+    });
+
+    it('se a gravação falha nada muda, e dá para repetir', async () => {
+      await begin(placeDue('v1'));
+      vi.spyOn(store, 'recordReview').mockRejectedValueOnce(new Error('sem espaço'));
+
+      await expect(session.finishPlace(right, now)).rejects.toThrow('sem espaço');
+      await session.advance();
+      expect(session.current()).toEqual(placeDue('v1'));
+
+      expect(await session.finishPlace(right, now)).toEqual({ answer: 'byHeart', next: 'amanhã' });
+      await session.advance();
+      expect(session.current()).toBeNull();
+      expect(await reviews()).toHaveLength(1);
+    });
+
+    it('"Não lembro" vale Esqueci e volta depois de outros dois, ainda como referência', async () => {
+      await begin(placeDue('a'), entry('b', 1), entry('c', 2), entry('d', 3));
+
+      expect(await session.finishPlace(unknown, now)).toEqual({ answer: 'forgot', next: 'hoje' });
+      await session.advance();
+      await respond('byHeart');
+      await respond('byHeart');
+
+      expect(session.current()?.verse.id).toBe('a');
+      expect(session.exercise()).toBe('place');
+    });
+
+    it('o versículo feito em um exercício não volta hoje para o outro', async () => {
+      const both = { dueOn: '2026-12-20', updatedAt: yesterday };
+      await begin(
+        recited('texto', 'João 3:16', 0, { ...both, place: { dueOn: '2026-12-21', memory: null } }),
+        recited('ref', 'João 3:16', 1, { ...both, place: { dueOn: '2026-12-19', memory: null } }),
+      );
+
+      expect(session.current()?.verse.id).toBe('ref');
+      await session.finishPlace(right, now);
+      await session.advance();
+      expect(session.current()?.verse.id).toBe('texto');
+      expect(session.exercise()).toBe('text');
+      await session.finish(perfect, now);
+      await session.advance();
+      expect(session.current()).toBeNull();
+
+      await session.start(now, true);
+      expect(session.current()).toBeNull();
+      await session.start(new Date(2026, 11, 24, 12, 0), true);
+      expect(session.remaining()).toBe(2);
+    });
+
+    it('a primeira recitação marca a referência para amanhã, só se ela se entende', async () => {
+      const first = { dueOn: null, updatedAt: now.toISOString() };
+      await begin(recited('v1', 'João 3:16', 0, first), recited('v2', 'Ref 1', 1, first));
+      await respond('byHeart');
+      await respond('byHeart');
+
+      expect((await store.getEntry('v1'))?.progress.place).toEqual({
+        dueOn: '2026-12-24',
+        memory: null,
+      });
+      expect((await store.getEntry('v2'))?.progress).not.toHaveProperty('place');
+    });
+
+    it('não aceita a resposta de um exercício no outro', async () => {
+      await begin(placeDue('v1'));
+      await expect(session.finish(perfect, now)).rejects.toThrow('outro exercício');
+      await store.saveEntries([entry('v2')]);
+      await session.start(now);
+      await expect(session.finishPlace(right, now)).rejects.toThrow('outro exercício');
+      expect(await reviews()).toEqual([]);
+    });
+
+    describe('ao aprender', () => {
+      const learning = (progress: Partial<Progress> = { step: 2 }) => {
+        const item = entry('v1', 0, progress);
+        return { ...item, verse: { ...item.verse, reference: 'João 3:16' } };
+      };
+
+      it('notePlace só guarda a resposta', async () => {
+        await begin(learning());
+        await session.notePlace(given(16, 'ROM'), now);
+
+        expect(session.current()).toEqual(learning());
+        expect((await store.getEntry('v1'))?.progress).toEqual(learning().progress);
+        expect(await reviews()).toEqual([
+          {
+            id: expect.any(String),
+            verseId: 'v1',
+            step: 2,
+            answer: 'forgot',
+            at: now.toISOString(),
+            place: { ...given(16, 'ROM'), learning: true },
+          },
+        ]);
+        expect(await session.hardWords()).toEqual([]);
+      });
+
+      it('não desfaz o progresso de um texto já gravado ou sendo gravado', async () => {
+        await begin(learning());
+        await Promise.all([session.finish(perfect, now), session.notePlace(right, now)]);
+        await session.notePlace(right, now);
+        expect((await store.getEntry('v1'))?.progress.step).toBe(3);
+
+        await session.start(now, true);
+        await Promise.all([session.notePlace(right, now), session.finish(perfect, now)]);
+        expect((await store.getEntry('v1'))?.progress.dueOn).toBe('2026-12-24');
+      });
+
+      it('hardWords continua com os erros da última tentativa do texto', async () => {
+        await begin(learning());
+        const misses: Miss[] = [{ index: 1, word: 'de', kind: 'forgotten', typed: '' }];
+        await session.finish({ ...perfect, misses }, now);
+        await session.notePlace(right, new Date(+now + 1000));
+        expect(await session.hardWords()).toEqual([1]);
+      });
+
+      it('sem versículo ou com referência que não se entende, não grava', async () => {
+        await expect(session.notePlace(right, now)).rejects.toThrow('Não há versículo');
+        await begin(entry('v1'));
+        await expect(session.notePlace(right, now)).rejects.toThrow('referência');
+        expect(await reviews()).toEqual([]);
+      });
     });
   });
 });

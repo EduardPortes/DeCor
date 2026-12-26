@@ -103,6 +103,17 @@ describe('evolutionOf', () => {
     expect(evolutionOf(TEXT, reviews).hardWords).toEqual([{ index: 1, word: 'azul', misses: 1 }]);
   });
 
+  it('ignora as respostas sobre a referência', () => {
+    const text = review(1, 3, [miss(0, 'Casa')]);
+    const place = { book: 'JHN', chapter: 3, verse: 16, seconds: 5 };
+    const reviews = [
+      text,
+      { ...review(2, 3, null), place: { ...place, learning: false } },
+      { ...review(3, 2, null), place: { ...place, learning: true } },
+    ];
+    expect(evolutionOf(TEXT, reviews)).toEqual(evolutionOf(TEXT, [text]));
+  });
+
   it('uma tentativa sem palavras vale precisão inteira', () => {
     expect(evolutionOf('...', [review(1, 3, [], 0)]).latest).toBe(1);
   });

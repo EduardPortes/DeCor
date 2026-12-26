@@ -117,6 +117,61 @@ describe('Memorizer', () => {
   });
 });
 
+describe('answerPlace', () => {
+  const recited: Progress = {
+    ...byHeartStep,
+    dueOn: '2027-01-10',
+    place: { dueOn: '2026-12-23', memory: null },
+  };
+
+  it('segue os mesmos intervalos do texto em "De cor"', () => {
+    let progress = recited;
+    let at = now;
+    const days = Array.from({ length: 4 }, () => {
+      progress = m.answerPlace(progress, 'byHeart', at);
+      const interval = daysBetween(localDay(at), progress.place!.dueOn);
+      at = minutesAfter(at, interval * 24 * 60);
+      return interval;
+    });
+    expect(days).toEqual([1, 8, 25, 66]);
+  });
+
+  it('"Esqueci" repete hoje', () =>
+    expect(m.answerPlace(recited, 'forgot', now).place?.dueOn).toBe(localDay(now)));
+
+  it('só muda place e updatedAt, também sem place guardado', () => {
+    const later = minutesAfter(now, 10);
+    const known = { ...m.answer(byHeartStep, 'byHeart', now), place: recited.place };
+    const { place: _, ...old } = known;
+    for (const progress of [known, old]) {
+      for (const answer of ANSWERS) {
+        const before = structuredClone(progress);
+        expect(m.answerPlace(progress, answer, later)).toEqual({
+          ...before,
+          updatedAt: later.toISOString(),
+          place: { dueOn: expect.any(String), memory: expect.any(Object) },
+        });
+        expect(progress).toEqual(before);
+      }
+    }
+  });
+
+  it('responder o texto não muda place', () => {
+    const { place } = m.answerPlace(recited, 'byHeart', now);
+    for (const step of [1, 2, 3] as Step[]) {
+      for (const answer of ANSWERS) {
+        expect(m.answer({ ...recited, step, place }, answer, now).place).toEqual(place);
+      }
+    }
+  });
+
+  it('sobrevive a JSON e ao relógio atrasado', () => {
+    const p: Progress = JSON.parse(JSON.stringify(m.answerPlace(recited, 'byHeart', now)));
+    const yesterday = new Date(now.getTime() - 86_400_000);
+    expect(m.answerPlace(p, 'byHeart', yesterday).place!.dueOn > localDay(yesterday)).toBe(true);
+  });
+});
+
 describe('describeDays', () => {
   it.each([
     [0, 'hoje'],

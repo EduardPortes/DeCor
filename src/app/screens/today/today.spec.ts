@@ -178,7 +178,7 @@ describe('tela Hoje', () => {
         finish = () =>
           outcome === 'falha'
             ? reject(new Error('banco fechado'))
-            : resolve({ remaining: 5, doneToday: 0, next: entry('antigo') });
+            : resolve({ remaining: 5, doneToday: 0, next: entry('antigo'), exercise: 'text' });
       });
       const summary = vi.spyOn(TestBed.inject(Today), 'summary').mockReturnValueOnce(older);
       await open();

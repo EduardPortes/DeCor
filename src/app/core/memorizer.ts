@@ -4,6 +4,8 @@ import { Answer, MemoryState, Progress, Step } from './model';
 
 export interface Memorizer {
   answer(progress: Progress, answer: Answer, now: Date): Progress;
+  /** Resposta de "Onde está?": só muda `place` e `updatedAt`. */
+  answerPlace(progress: Progress, answer: Answer, now: Date): Progress;
 }
 
 export const STEP_NAMES: Record<Step, string> = { 1: 'Escrever', 2: 'Completar', 3: 'De cor' };
@@ -30,9 +32,9 @@ export async function createMemorizer(): Promise<Memorizer> {
     relearningSteps: [],
   });
 
-  /** O resultado de uma resposta no passo 3: daqui a quantos dias rever e a memória nova. */
-  function recite(progress: Progress, answer: Answer, now: Date) {
-    const stored = progress.memory && toCard(progress.memory);
+  /** Depois de recitar o texto ou dizer a referência: em quantos dias rever e a memória nova. */
+  function recall(memory: MemoryState | null, answer: Answer, now: Date) {
+    const stored = memory && toCard(memory);
     // O FSRS não aceita tempo negativo (relógio atrasado ou troca de fuso).
     const at = stored?.lastReviewAt && stored.lastReviewAt > now ? stored.lastReviewAt : now;
     const { card } = scheduler.review({
@@ -55,13 +57,21 @@ export async function createMemorizer(): Promise<Memorizer> {
       if (progress.step !== 3) {
         return { ...progress, step: climb(progress.step, answer), updatedAt };
       }
-      const { days, memory } = recite(progress, answer, now);
+      const { days, memory } = recall(progress.memory, answer, now);
       return {
         ...progress,
         step: answer === 'forgot' ? 2 : 3,
         dueOn: addDays(localDay(now), days),
         memory,
         updatedAt,
+      };
+    },
+    answerPlace(progress, answer, now) {
+      const { days, memory } = recall(progress.place?.memory ?? null, answer, now);
+      return {
+        ...progress,
+        updatedAt: now.toISOString(),
+        place: { dueOn: addDays(localDay(now), days), memory },
       };
     },
   };

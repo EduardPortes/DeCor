@@ -1,5 +1,5 @@
 import { Entry, Step } from './model';
-import { buildQueue, requeue } from './queue';
+import { buildQueue, QueueItem, requeue } from './queue';
 
 const today = '2026-12-23';
 
@@ -21,7 +21,7 @@ function entry(
   };
 }
 
-const ids = (entries: Entry[]) => entries.map((item) => item.verse.id);
+const ids = (queue: QueueItem[]) => queue.map(({ entry }) => entry.verse.id);
 const created = (second: number) => `2026-12-01T12:00:0${second}.000Z`;
 
 describe('buildQueue', () => {
@@ -60,12 +60,43 @@ describe('buildQueue', () => {
 
     buildQueue(entries, today);
 
-    expect(ids(entries)).toEqual(['b', 'a']);
+    expect(entries.map(({ verse }) => verse.id)).toEqual(['b', 'a']);
+  });
+
+  it('só pede referências quando a tela aceita, na ordem da data do exercício', () => {
+    const place = (dueOn: string) => ({ dueOn, memory: null });
+    const recited = (reference: string, dueOn: string, placeOn: string) => {
+      const item = entry(reference, { step: 3, dueOn });
+      return { ...item, progress: { ...item.progress, place: place(placeOn) } };
+    };
+    const entries = [
+      recited('João 1:1', '2026-12-22', '2026-12-30'),
+      recited('João 1:2', '2026-12-23', '2026-12-20'),
+      recited('João 1:3', '2026-12-30', '2026-12-21'),
+      entry('novo'),
+    ];
+    const asked = (queue: QueueItem[]) =>
+      queue.map(({ entry: { verse }, exercise }) => [verse.id, exercise]);
+
+    expect(asked(buildQueue(entries, today))).toEqual([
+      ['João 1:1', 'text'],
+      ['João 1:2', 'text'],
+      ['novo', 'text'],
+    ]);
+    expect(asked(buildQueue(entries, today, true))).toEqual([
+      ['João 1:2', 'place'],
+      ['João 1:3', 'place'],
+      ['João 1:1', 'text'],
+      ['novo', 'text'],
+    ]);
   });
 });
 
 describe('requeue', () => {
-  const [a, b, c, x] = ['a', 'b', 'c', 'x'].map((id) => entry(id));
+  const [a, b, c, x] = ['a', 'b', 'c', 'x'].map((id): QueueItem => ({
+    entry: entry(id),
+    exercise: 'text',
+  }));
 
   it('recoloca depois de dois versículos', () => {
     expect(ids(requeue([a, b, c], x))).toEqual(['a', 'b', 'x', 'c']);
