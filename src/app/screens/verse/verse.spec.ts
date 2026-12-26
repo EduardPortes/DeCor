@@ -82,6 +82,26 @@ describe('tela de um versículo', () => {
     }
   }
 
+  type Given = [book: string, chapter: number, verse: number];
+  const RIGHT: Given = ['PSA', 119, 11];
+  const NEAR: Given = ['PSA', 119, 105];
+  const DONT_KNOW: Given = ['', 0, 0];
+
+  /** Uma resposta de "Onde está?" por item, um minuto depois da outra. */
+  async function places(...items: Given[]) {
+    const { progress } = (await store.getEntry('v'))!;
+    for (const [i, [book, chapter, verse]] of items.entries()) {
+      await store.recordReview(progress, {
+        id: `p${i}`,
+        verseId: 'v',
+        step: 3,
+        answer: 'effort',
+        at: new Date(now.getTime() + i * 60_000).toISOString(),
+        place: { book, chapter, verse, seconds: 5, learning: false },
+      });
+    }
+  }
+
   async function open(id = 'v'): Promise<void> {
     const harness = await RouterTestingHarness.create(`/versiculos/${id}`);
     element = harness.routeNativeElement!;
@@ -245,6 +265,139 @@ describe('tela de um versículo', () => {
     await shows('Primeira tentativa: 100%');
     expect(text()).not.toContain('Mais difíceis');
     expect(highlighted()).toEqual([]);
+  });
+
+  describe('referência', () => {
+    const BY_HEART: Partial<Progress> = {
+      step: 3,
+      dueOn: '2027-01-02',
+      place: { dueOn: '2026-12-31', memory: null },
+    };
+    const part = () => element.querySelector('.place');
+    const partText = () => part()!.textContent!.replace(/\s+/g, ' ').trim();
+    const marks = () =>
+      [...element.querySelectorAll('.marks span')].map((mark) => mark.className || 'off');
+    const label = () => element.querySelector('.marks')!.getAttribute('aria-label');
+
+    it('mostra os acertos, uma marca por resposta, a próxima data e as confusões', async () => {
+      await save({}, BY_HEART);
+      await places(DONT_KNOW, NEAR, RIGHT, NEAR, RIGHT);
+      await open();
+
+      await shows('Referência: 2 de 5 certas');
+      expect(marks()).toEqual(['off', 'part', 'full', 'part', 'full']);
+      expect(partText()).toContain('Próxima revisão em 8 dias');
+      expect(partText()).toContain('Confundiu com: Salmos 119:105 (2)');
+      expect(label()).toBe(
+        '5 respostas: 2 certas, 2 só com livro e capítulo, 1 errada; a última, certa',
+      );
+    });
+
+    it('fica depois das palavras difíceis e antes dos créditos', async () => {
+      await save({ source }, BY_HEART);
+      await attempts([3, misses(0)]);
+      await open();
+
+      await vi.waitFor(() => expect(element.querySelector('app-credits')).not.toBeNull());
+      expect(part()!.previousElementSibling!.className).toContain('hard');
+      expect(part()!.nextElementSibling!.tagName).toBe('APP-CREDITS');
+    });
+
+    it('com uma resposta certa usa o singular e não fala em confusão', async () => {
+      await save({}, BY_HEART);
+      await places(RIGHT);
+      await open();
+
+      await shows('Referência: 1 de 1 certa');
+      expect(partText()).not.toContain('certas');
+      expect(partText()).not.toContain('Confundiu');
+      expect(label()).toBe('1 resposta: 1 certa');
+    });
+
+    it('"Não lembro" não é uma confusão', async () => {
+      await save({}, BY_HEART);
+      await places(DONT_KNOW, DONT_KNOW);
+      await open();
+
+      await shows('Referência: 0 de 2 certas');
+      expect(partText()).not.toContain('Confundiu');
+      expect(label()).toBe('2 respostas: 2 erradas; a última, errada');
+    });
+
+    it('lista no máximo 3 confusões', async () => {
+      await save({}, BY_HEART);
+      await places(['JHN', 3, 16], ['JOB', 1, 21], ['GEN', 1, 1], ['PRO', 3, 5], ['PRO', 3, 5]);
+      await open();
+
+      await shows('Confundiu com: Provérbios 3:5 (2), João 3:16 (1), Jó 1:21 (1)');
+      expect(partText()).not.toContain('Gênesis');
+    });
+
+    it('mostra só as 30 marcas mais recentes, mas conta todas', async () => {
+      await save({}, BY_HEART);
+      await places(DONT_KNOW, ...Array.from({ length: 31 }, () => RIGHT));
+      await open();
+
+      await shows('Referência: 31 de 32 certas');
+      expect(marks()).toEqual(Array(30).fill('full'));
+      expect(label()).toBe('Últimas 30 respostas: 30 certas; a última, certa');
+    });
+
+    it('antes de recitar, diz quando a referência entra, sem data', async () => {
+      await save();
+      await open();
+
+      await vi.waitFor(() =>
+        expect(partText()).toBe('A referência entra na revisão depois que você recitar o texto.'),
+      );
+      expect(element.querySelector('.marks')).toBeNull();
+    });
+
+    it('já recitado e ainda sem respostas, diz que não foi perguntada e quando será', async () => {
+      await save({}, BY_HEART);
+      await open();
+
+      await vi.waitFor(() =>
+        expect(partText()).toMatch(
+          /^A referência ainda não foi perguntada\. ?Próxima revisão em 8 dias$/,
+        ),
+      );
+    });
+
+    it('um versículo antigo em De cor, sem data guardada, usa o dia seguinte à última resposta', async () => {
+      await save({}, { step: 3, dueOn: '2027-01-02' });
+      await open();
+
+      await shows('A referência ainda não foi perguntada.');
+      expect(partText()).toContain('Próxima revisão amanhã');
+    });
+
+    it('uma data vencida é para hoje', async () => {
+      await save({}, { ...BY_HEART, place: { dueOn: '2026-12-20', memory: null } });
+      await open();
+
+      await vi.waitFor(() => expect(partText()).toContain('Próxima revisão hoje'));
+    });
+
+    it.each<[string, Partial<Progress>]>([
+      ['voltou a Completar', { step: 2, dueOn: '2026-12-23' }],
+      ['voltou a Escrever', { step: 1, dueOn: '2026-12-23' }],
+    ])('sem data quando o texto %s: a referência está parada', async (_, progress) => {
+      await save({}, { ...BY_HEART, ...progress });
+      await places(RIGHT, RIGHT);
+      await open();
+
+      await shows('Referência: 2 de 2 certas');
+      expect(partText()).not.toContain('Próxima revisão');
+    });
+
+    it('não aparece se o app não entende a referência', async () => {
+      await save({ reference: 'Ref 1' }, BY_HEART);
+      await open();
+
+      await shows('Casa azul');
+      expect(part()).toBeNull();
+    });
   });
 
   it('avisa a exibição uma vez e mostra os créditos da tradução', async () => {

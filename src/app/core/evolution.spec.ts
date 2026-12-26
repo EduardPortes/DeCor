@@ -1,4 +1,4 @@
-import { evolutionOf, hardestWords, percent } from './evolution';
+import { evolutionOf, hardestWords, percent, placeEvolutionOf } from './evolution';
 import { Miss, Review, Step } from './model';
 
 const TEXT = '“Casa azul, porta verde.”';
@@ -116,6 +116,67 @@ describe('evolutionOf', () => {
 
   it('uma tentativa sem palavras vale precisão inteira', () => {
     expect(evolutionOf('...', [review(1, 3, [], 0)]).latest).toBe(1);
+  });
+});
+
+describe('placeEvolutionOf', () => {
+  const answered = (
+    date: number,
+    [book, chapter, verse]: [string, number, number],
+    learning = false,
+  ): Review => ({
+    ...review(date, 3, null),
+    place: { book, chapter, verse, seconds: 5, learning },
+  });
+  const DONT_KNOW: [string, number, number] = ['', 0, 0];
+
+  it('sem respostas não tem nada a mostrar; ao aprender e do texto não contam', () => {
+    const empty = { answers: [], right: 0, confusions: [] };
+    expect(placeEvolutionOf('Salmos 119:11', [])).toEqual(empty);
+    const others = [review(1, 3, []), answered(2, ['PSA', 119, 105], true)];
+    expect(placeEvolutionOf('Salmos 119:11', others)).toEqual(empty);
+  });
+
+  it('é null para uma referência que o app não entende', () => {
+    expect(placeEvolutionOf('Ref 1', [answered(1, ['PSA', 119, 11])])).toBeNull();
+  });
+
+  it('julga as respostas da mais antiga à mais recente; só conta como certa a inteira', () => {
+    const reviews = [
+      answered(4, ['PSA', 119, 11]),
+      answered(2, ['PSA', 119, 105]),
+      answered(1, DONT_KNOW),
+      answered(3, ['PSA', 118, 11]),
+    ];
+    expect(placeEvolutionOf('Salmos 119:11', reviews)).toMatchObject({
+      answers: ['forgot', 'effort', 'forgot', 'byHeart'],
+      right: 1,
+    });
+  });
+
+  it('junta as confusões iguais, as mais repetidas primeiro, sem "Não lembro"', () => {
+    const reviews = [
+      answered(1, ['PRO', 3, 5]),
+      answered(2, ['PSA', 119, 105]),
+      answered(3, DONT_KNOW),
+      answered(4, DONT_KNOW),
+      answered(5, ['PSA', 119, 11]),
+      answered(6, ['PSA', 119, 105]),
+    ];
+    expect(placeEvolutionOf('Salmos 119:11', reviews)!.confusions).toEqual([
+      { reference: 'Salmos 119:105', times: 2 },
+      { reference: 'Provérbios 3:5', times: 1 },
+    ]);
+  });
+
+  it('compara com a referência de agora e, em um trecho, com o começo dele', () => {
+    const reviews = [answered(1, ['JHN', 3, 16]), answered(2, ['JHN', 3, 17])];
+    expect(placeEvolutionOf('João 3:16-18', reviews)).toEqual({
+      answers: ['byHeart', 'effort'],
+      right: 1,
+      confusions: [{ reference: 'João 3:17', times: 1 }],
+    });
+    expect(placeEvolutionOf('João 3:17', reviews)!.answers).toEqual(['effort', 'byHeart']);
   });
 });
 

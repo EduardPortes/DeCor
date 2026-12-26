@@ -20,8 +20,7 @@ export function ratePlace(
  */
 export function exerciseFor({ verse, progress }: Entry, today: string): Exercise | null {
   const text = isTextDue(progress, today);
-  const recited = progress.step === 3 && progress.dueOn !== null;
-  if (!recited || !parseReference(verse.reference)) return text ? 'text' : null;
+  if (!isPlaceActive(progress) || !parseReference(verse.reference)) return text ? 'text' : null;
 
   const placeOn = placeDueOn(progress);
   const place = placeOn <= today;
@@ -30,6 +29,11 @@ export function exerciseFor({ verse, progress }: Entry, today: string): Exercise
   if (answered === 'place') return place ? 'place' : null;
   if (text && place) return placeOn < progress.dueOn! ? 'place' : 'text';
   return text ? 'text' : place ? 'place' : null;
+}
+
+/** Só depois de recitar; se o texto volta a um passo anterior, a referência espera. */
+export function isPlaceActive({ step, dueOn }: Progress): boolean {
+  return step === 3 && dueOn !== null;
 }
 
 /** Venceu, ou ainda não chegou ao fim de De cor. */

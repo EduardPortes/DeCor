@@ -1,9 +1,10 @@
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Evolution, hardestWords, percent } from '../../core/evolution';
-import { localDay } from '../../core/local-day';
+import { Evolution, hardestWords, percent, PlaceEvolution } from '../../core/evolution';
+import { daysBetween, localDay } from '../../core/local-day';
 import { daysUntilReview, describeDays, STEP_NAMES } from '../../core/memorizer';
-import { Entry, Verse } from '../../core/model';
+import { Answer, Entry, Verse } from '../../core/model';
+import { isPlaceActive, placeDueOn } from '../../core/place';
 import { splitWords } from '../../core/words';
 import { AccuracyTicks } from '../../ui/accuracy-ticks';
 import { Credits, creditsOf } from '../../ui/credits';
@@ -13,6 +14,11 @@ import { UsageReport } from '../../use-cases/usage-report';
 import { VerseEvolution } from '../../use-cases/verse-evolution';
 
 const MAX_HARD_WORDS = 5;
+const MAX_CONFUSIONS = 3;
+const MAX_MARKS = 30; // cabem em uma linha em 375 px
+
+/** As marcas da referência: acesa, acesa pela metade e apagada. */
+const MARKS: Record<Answer, string> = { byHeart: 'full', effort: 'part', forgot: '' };
 
 /** Um versículo da lista e quanto ele evoluiu. */
 @Component({
@@ -47,6 +53,24 @@ const MAX_HARD_WORDS = 5;
         <app-verse-text [words]="words()" [writing]="highlight()" />
         @if (hardLine(); as line) {
           <p class="muted hard">{{ line }}</p>
+        }
+        @if (place(); as place) {
+          <section class="place" aria-label="Referência">
+            @if (place.answers.length) {
+              <div class="marks" role="img" [attr.aria-label]="marksLabel()">
+                @for (mark of marks(); track $index) {
+                  <span [class]="mark"></span>
+                }
+              </div>
+            }
+            <p [class]="place.answers.length ? 'place-summary' : 'muted'">{{ placeSummary() }}</p>
+            @if (placeNext(); as next) {
+              <p class="muted">{{ next }}</p>
+            }
+            @if (confusions(); as line) {
+              <p class="muted">{{ line }}</p>
+            }
+          </section>
         }
         @if (entry.verse.source) {
           <app-credits [lines]="credits()" />
@@ -104,6 +128,46 @@ const MAX_HARD_WORDS = 5;
       text-wrap: balance;
       overflow-wrap: anywhere;
     }
+    /* Mais discreta que a evolução do texto: marcas baixas e letra menor. */
+    .place {
+      margin: 40px 0 16px;
+      font-size: 0.9375rem;
+      line-height: 1.45;
+      text-wrap: balance;
+    }
+    .marks {
+      display: flex;
+      justify-content: center;
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+    /* A mesma linguagem do gráfico: a parte acesa sobre uma marca apagada inteira. */
+    .marks span {
+      display: flex;
+      align-items: flex-end;
+      width: 4px;
+      height: 28px;
+      border-radius: 2px;
+      background: var(--tick-off);
+    }
+    .marks span::before {
+      width: 100%;
+      border-radius: inherit;
+      background: var(--tick-start);
+      opacity: 0.75;
+      content: '';
+    }
+    .marks .full::before {
+      height: 100%;
+    }
+    .marks .part::before {
+      height: 50%;
+    }
+    .place-summary {
+      margin-bottom: 4px;
+      font-size: 1rem;
+      font-weight: 600;
+    }
   `,
 })
 export class VerseScreen {
@@ -116,6 +180,7 @@ export class VerseScreen {
 
   protected readonly entry = signal<Entry | null>(null);
   private readonly evolution = signal<Evolution | null>(null);
+  protected readonly place = signal<PlaceEvolution | null>(null);
   private readonly today = signal(localDay(new Date()));
   protected readonly credits = signal<string[]>([]);
   protected readonly failed = signal(false);
@@ -170,6 +235,38 @@ export class VerseScreen {
     return words.length ? `Mais difíceis: ${words.join(', ')}` : '';
   });
 
+  protected readonly placeSummary = computed(() => {
+    const { answers, right } = this.place()!;
+    const total = answers.length;
+    if (total > 0) return `Referência: ${right} de ${total} ${total === 1 ? 'certa' : 'certas'}`;
+    const { progress } = this.entry()!;
+    return progress.place || isPlaceActive(progress)
+      ? 'A referência ainda não foi perguntada.'
+      : 'A referência entra na revisão depois que você recitar o texto.';
+  });
+
+  /** Vazio enquanto a referência está parada, porque a data guardada não vale. */
+  protected readonly placeNext = computed(() => {
+    const { progress } = this.entry()!;
+    if (!isPlaceActive(progress)) return '';
+    const days = Math.max(0, daysBetween(this.today(), placeDueOn(progress)));
+    return `Próxima revisão ${describeDays(days)}`;
+  });
+
+  private readonly shownAnswers = computed(() => this.place()!.answers.slice(-MAX_MARKS));
+  protected readonly marks = computed(() => this.shownAnswers().map((answer) => MARKS[answer]));
+  protected readonly marksLabel = computed(() =>
+    describeAnswers(this.shownAnswers(), this.place()!.answers.length),
+  );
+
+  protected readonly confusions = computed(() => {
+    // Sem quebra no meio: "Salmos 119:105 (2)" fica inteiro na mesma linha.
+    const items = this.place()!
+      .confusions.slice(0, MAX_CONFUSIONS)
+      .map(({ reference, times }) => `${reference} (${times})`.replaceAll(' ', '\u00a0'));
+    return items.length ? `Confundiu com: ${items.join(', ')}` : '';
+  });
+
   constructor() {
     void this.load();
   }
@@ -184,6 +281,7 @@ export class VerseScreen {
         return;
       }
       this.evolution.set(found.evolution);
+      this.place.set(found.place);
       this.entry.set(found.entry);
       this.usage.viewed(found.entry.verse.source);
       void this.loadCredits(found.entry.verse);
@@ -208,6 +306,28 @@ export class VerseScreen {
     const translations = await this.catalog.translations().catch(() => []);
     this.credits.set(creditsOf([verse], translations));
   }
+}
+
+/** As marcas em palavras, para o leitor de tela. */
+function describeAnswers(shown: Answer[], total: number): string {
+  const count = shown.length;
+  const subject =
+    total > count
+      ? `Últimas ${count} respostas`
+      : count === 1
+        ? '1 resposta'
+        : `${count} respostas`;
+  const names: [Answer, one: string, many: string][] = [
+    ['byHeart', 'certa', 'certas'],
+    ['effort', 'só com livro e capítulo', 'só com livro e capítulo'],
+    ['forgot', 'errada', 'erradas'],
+  ];
+  const parts = names.flatMap(([answer, one, many]) => {
+    const times = shown.filter((item) => item === answer).length;
+    return times ? [`${times} ${times === 1 ? one : many}`] : [];
+  });
+  const last = names.find(([answer]) => answer === shown[count - 1])![1];
+  return `${subject}: ${parts.join(', ')}${count > 1 ? `; a última, ${last}` : ''}`;
 }
 
 function describeSeconds(total: number): string {

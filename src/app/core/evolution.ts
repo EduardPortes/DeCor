@@ -1,4 +1,6 @@
-import { Miss, Review, Step } from './model';
+import { Answer, Miss, Review, Step } from './model';
+import { ratePlace } from './place';
+import { formatReference, parseReference } from './reference';
 import { splitWords, Word } from './words';
 
 export interface EvolutionPoint {
@@ -24,6 +26,13 @@ export interface Evolution {
   first: number | null;
   latest: number | null;
   hardWords: { index: number; word: string; misses: number }[]; // mais erradas primeiro
+}
+
+/** O que as respostas de "Onde está?" mostram. */
+export interface PlaceEvolution {
+  answers: Answer[]; // da mais antiga à mais recente
+  right: number; // com livro, capítulo e versículo certos
+  confusions: { reference: string; times: number }[]; // mais repetidas primeiro
 }
 
 /** Só conta respostas com tentativa medida. */
@@ -54,6 +63,35 @@ export function evolutionOf(text: string, reviews: Review[]): Evolution {
       splitWords(text),
       measured.flatMap(({ attempt }) => attempt.misses),
     ),
+  };
+}
+
+/**
+ * Julga cada resposta pela referência de agora; as dadas ao aprender não contam. `null` se o app
+ * não entende a referência, porque ela nunca é perguntada.
+ */
+export function placeEvolutionOf(reference: string, reviews: Review[]): PlaceEvolution | null {
+  const ref = parseReference(reference);
+  if (!ref) return null;
+  const given = reviews
+    .flatMap(({ at, place }) => (place && !place.learning ? [{ at, place }] : []))
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .map(({ place }) => ({ place, answer: ratePlace(ref, place) }));
+
+  const times = new Map<string, number>();
+  for (const { place, answer } of given) {
+    const { book, chapter, verse } = place;
+    if (answer === 'byHeart' || book === '') continue; // '' é "Não lembro"
+    const confused = formatReference({ book, chapter, from: verse, to: verse });
+    times.set(confused, (times.get(confused) ?? 0) + 1);
+  }
+
+  return {
+    answers: given.map(({ answer }) => answer),
+    right: given.filter(({ answer }) => answer === 'byHeart').length,
+    confusions: [...times]
+      .map(([confused, count]) => ({ reference: confused, times: count }))
+      .sort((a, b) => b.times - a.times),
   };
 }
 

@@ -63,6 +63,18 @@ describe('VerseEvolution', () => {
     });
   });
 
+  it('traz também as respostas da referência; `null` se o app não a entende', async () => {
+    const known = entry('a');
+    known.verse.reference = 'João 3:16';
+    await store.saveEntries([known, entry('b')]);
+    const place = { book: 'JHN', chapter: 3, verse: 16, seconds: 5, learning: false };
+    const { attempt, ...answer } = review('a', 0);
+    await store.recordReview(known.progress, { ...answer, step: 3, place });
+
+    expect((await evolution.of('a'))!.place).toMatchObject({ answers: ['byHeart'], right: 1 });
+    expect((await evolution.of('b'))!.place).toBeNull();
+  });
+
   it('é null para um versículo apagado ou inexistente', async () => {
     await store.saveEntries([entry('a', at)]);
 
