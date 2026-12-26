@@ -56,14 +56,14 @@ export function withPlace(verse: Verse, before: Progress, after: Progress): Prog
 
 /**
  * O exercício respondido em `today`. `updatedAt` é a última resposta de qualquer um dos dois; foi
- * a referência se a memória dela também é de hoje. A memória do texto não basta: ela não muda ao
- * subir de novo os passos 1 e 2, nem existe em todo versículo antigo.
+ * a referência se a memória dela não é anterior; com o relógio atrasado, ela fica até à frente. A
+ * memória do texto não basta: ela não muda ao subir de novo os passos 1 e 2, nem existe em todo
+ * versículo antigo.
  */
 function answeredOn({ updatedAt, place }: Progress, today: string): Exercise | null {
-  const isToday = (iso: string) => localDay(new Date(iso)) === today;
-  if (!isToday(updatedAt)) return null;
+  if (localDay(new Date(updatedAt)) !== today) return null;
   const last = place?.memory?.['lastReviewAt'];
-  return last && isToday(String(last)) ? 'place' : 'text';
+  return last && String(last) >= updatedAt ? 'place' : 'text';
 }
 
 function dayAfter(iso: string): string {

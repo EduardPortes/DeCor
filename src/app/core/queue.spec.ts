@@ -1,5 +1,6 @@
 import { Entry, Step } from './model';
-import { buildQueue, QueueItem, requeue } from './queue';
+import { Progress } from './model';
+import { buildQueue, FIRST_PLACES_PER_DAY, QueueItem, requeue } from './queue';
 
 const today = '2026-12-23';
 
@@ -22,6 +23,8 @@ function entry(
 }
 
 const ids = (queue: QueueItem[]) => queue.map(({ entry }) => entry.verse.id);
+const asked = (queue: QueueItem[]) =>
+  queue.map(({ entry: { verse }, exercise }) => [verse.id, exercise]);
 const created = (second: number) => `2026-12-01T12:00:0${second}.000Z`;
 
 describe('buildQueue', () => {
@@ -63,7 +66,7 @@ describe('buildQueue', () => {
     expect(entries.map(({ verse }) => verse.id)).toEqual(['b', 'a']);
   });
 
-  it('só pede referências quando a tela aceita, na ordem da data do exercício', () => {
+  it('põe cada um na ordem da data do exercício que ele pede', () => {
     const place = (dueOn: string) => ({ dueOn, memory: null });
     const recited = (reference: string, dueOn: string, placeOn: string) => {
       const item = entry(reference, { step: 3, dueOn });
@@ -75,19 +78,73 @@ describe('buildQueue', () => {
       recited('João 1:3', '2026-12-30', '2026-12-21'),
       entry('novo'),
     ];
-    const asked = (queue: QueueItem[]) =>
-      queue.map(({ entry: { verse }, exercise }) => [verse.id, exercise]);
-
     expect(asked(buildQueue(entries, today))).toEqual([
-      ['João 1:1', 'text'],
-      ['João 1:2', 'text'],
-      ['novo', 'text'],
-    ]);
-    expect(asked(buildQueue(entries, today, true))).toEqual([
       ['João 1:2', 'place'],
       ['João 1:3', 'place'],
       ['João 1:1', 'text'],
       ['novo', 'text'],
+    ]);
+  });
+});
+
+describe('referências perguntadas pela primeira vez', () => {
+  const memory = { reps: 1, lastReviewAt: '2026-12-10T12:00:00.000Z' };
+  /** Um versículo já recitado; sem `progress`, só a referência dele venceu, e é inédita. */
+  const recited = (verse: number, progress: Partial<Progress> = {}): Entry => {
+    const item = entry(`João 1:${verse}`, { step: 3, dueOn: '2027-01-10' });
+    return { ...item, progress: { ...item.progress, ...progress } };
+  };
+  /** Vencida há mais tempo quanto menor o dia. */
+  const first = (day: number, dueOn = '2027-01-10') =>
+    recited(day, { dueOn, place: { dueOn: `2026-12-0${day}`, memory: null } });
+  const answeredToday = (verse: number, dueOn = '2026-12-24') =>
+    recited(verse, {
+      updatedAt: `${today}T12:00:00.000Z`,
+      place: {
+        dueOn,
+        memory: { ...memory, lastReviewAt: `${today}T12:00:00.000Z` },
+        startedOn: today,
+      },
+    });
+  const DAYS = [1, 2, 3, 4, 5, 6, 7];
+  const places = (...verses: number[]) => verses.map((verse) => [`João 1:${verse}`, 'place']);
+
+  it('são no máximo 5 por dia, as mais atrasadas', () => {
+    expect(FIRST_PLACES_PER_DAY).toBe(5);
+    const entries = DAYS.map((day) => first(day)).reverse();
+    expect(asked(buildQueue(entries, today))).toEqual(places(1, 2, 3, 4, 5));
+  });
+
+  it('as já respondidas hoje contam, e nenhuma volta quando passaram de 5', () => {
+    const rest = DAYS.map((day) => first(day));
+    const done = (count: number) => Array.from({ length: count }, (_, i) => answeredToday(20 + i));
+    expect(asked(buildQueue([...rest, ...done(3)], today))).toEqual(places(1, 2));
+    expect(asked(buildQueue([...rest, ...done(6)], today))).toEqual([]);
+    expect(asked(buildQueue([...rest, ...done(5)], '2026-12-24'))).toHaveLength(10);
+  });
+
+  it('as repetições não entram no limite', () => {
+    const forgotten = answeredToday(30, today);
+    const known = Array.from({ length: 7 }, (_, i) =>
+      recited(40 + i, { place: { dueOn: today, memory, startedOn: '2026-12-10' } }),
+    );
+    const queue = buildQueue([...DAYS.map((day) => first(day)), forgotten, ...known], today);
+    // 4 inéditas, porque a esquecida de hoje já foi a primeira das 5.
+    expect(asked(queue)).toEqual(places(1, 2, 3, 4, 30, 40, 41, 42, 43, 44, 45, 46));
+  });
+
+  it('a que ficou de fora não esconde o texto vencido, na ordem da data dele', () => {
+    const entries = [
+      ...DAYS.slice(0, 5).map((day) => first(day)),
+      first(6, '2026-12-15'),
+      first(7),
+      recited(50, { dueOn: '2026-12-12' }),
+    ];
+    entries[7].progress.place = { dueOn: '2027-01-10', memory };
+    expect(asked(buildQueue(entries, today))).toEqual([
+      ...places(1, 2, 3, 4, 5),
+      ['João 1:50', 'text'],
+      ['João 1:6', 'text'],
     ]);
   });
 });

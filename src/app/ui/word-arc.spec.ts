@@ -45,6 +45,24 @@ describe('WordArc', () => {
     expect(width(element)).toBe(5);
   });
 
+  it('poucas marcas ficam juntas no alto, com a do meio no centro', async () => {
+    const element = await render([true, false, true]);
+    const [first, middle, last] = ticks(element).map((tick) => at(tick, 'x2'));
+
+    expect(middle).toBeCloseTo(0);
+    expect(first).toBeCloseTo(-last);
+    expect(last).toBeCloseTo(Math.cos((56 * Math.PI) / 180) * 187.5);
+  });
+
+  it('pode mostrar só o texto', async () => {
+    const fixture = TestBed.createComponent(WordArc);
+    fixture.componentRef.setInput('lit', [true]);
+    fixture.componentRef.setInput('bare', true);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('svg')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.under')).not.toBeNull();
+  });
+
   it('com 90 palavras afina as marcas para metade do espaço entre elas', async () => {
     const element = await render(Array(90).fill(true));
     const spacing = (156 * (136 / 89) * Math.PI) / 180;

@@ -151,6 +151,15 @@ describe('exerciseFor', () => {
     expect(exerciseFor(placeDone, '2026-12-24')).toBe('text');
   });
 
+  it('com o relógio atrasado, a resposta da referência não passa por resposta do texto', () => {
+    const start = entry({ step: 3, dueOn: '2026-12-20', updatedAt, place: place('2026-12-01') });
+    const ahead = answerPlace(start, 'byHeart', noonOf('2026-12-27'));
+    // O relógio voltou quatro dias: a memória da referência fica com o instante mais novo.
+    const back = answerPlace(ahead, 'forgot', now);
+    expect(back.progress.place?.memory?.['lastReviewAt']).toBe(noonOf('2026-12-27').toISOString());
+    expect(exerciseFor(back, today)).toBe('place');
+  });
+
   it('a referência esquecida continua sendo o exercício de hoje', () => {
     const item = entry({ step: 3, dueOn: today, updatedAt, place: place('2026-12-20') });
     expect(exerciseFor(answerPlace(item, 'forgot', now), today)).toBe('place');

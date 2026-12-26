@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { newProgress } from '../core/memorizer';
+import { createMemorizer, newProgress } from '../core/memorizer';
 import { Entry, Progress, Review, Verse } from '../core/model';
 import { IndexedDbStore } from '../data/indexeddb-store';
 import { VerseStore } from '../data/verse-store';
@@ -97,16 +97,55 @@ describe('Today', () => {
         { reference: 'João 3:16' },
       );
 
-    it('diz o exercício do próximo, só para quem aceita', async () => {
+    it('diz o exercício do próximo', async () => {
       const item = placeDue('v1');
       await store.saveEntries([item]);
 
-      expect(await today.summary(now)).toMatchObject({ remaining: 0, next: null, exercise: null });
-      expect(await today.summary(now, true)).toEqual({
+      expect(await today.summary(now)).toEqual({
         remaining: 1,
         doneToday: 0,
         next: item,
         exercise: 'place',
+      });
+    });
+
+    it('conta no máximo cinco referências novas por dia, também depois de respondê-las', async () => {
+      const memorizer = await createMemorizer();
+      const items = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(placeDue);
+      await store.saveEntries(items);
+      expect(await today.summary(now)).toMatchObject({ remaining: 5, doneToday: 0 });
+
+      for (const { verse, progress } of items.slice(0, 5)) {
+        await store.recordReview(memorizer.answerPlace(progress, 'byHeart', now), {
+          id: crypto.randomUUID(),
+          verseId: verse.id,
+          step: 3,
+          answer: 'byHeart',
+          at: now.toISOString(),
+          place: { book: 'JHN', chapter: 3, verse: 16, seconds: 5, learning: false },
+        });
+      }
+      expect(await today.summary(now)).toMatchObject({ remaining: 0, doneToday: 5, next: null });
+    });
+
+    it('a referência que passou do limite não esconde o texto vencido', async () => {
+      const both = placeDue('ambos');
+      both.progress.dueOn = '2026-12-23';
+      both.progress.place!.dueOn = '2026-12-22';
+      const older = ['a', 'b', 'c', 'd', 'e'].map(placeDue);
+      for (const { progress } of older) progress.place!.dueOn = '2026-12-20';
+      await store.saveEntries([both, ...older]);
+      expect(await today.summary(now)).toMatchObject({ remaining: 6, exercise: 'place' });
+
+      for (const { progress } of older) {
+        progress.place!.startedOn = '2026-12-23';
+        progress.place!.dueOn = '2026-12-24';
+      }
+      await store.saveEntries(older);
+      expect(await today.summary(now)).toMatchObject({
+        remaining: 1,
+        next: { verse: { id: 'ambos' } },
+        exercise: 'text',
       });
     });
 
@@ -129,7 +168,7 @@ describe('Today', () => {
       await respond(finished, false, 'byHeart');
       await respond(noted, true, 'byHeart');
 
-      expect(await today.summary(now, true)).toMatchObject({ remaining: 1, doneToday: 1 });
+      expect(await today.summary(now)).toMatchObject({ remaining: 1, doneToday: 1 });
     });
   });
 });

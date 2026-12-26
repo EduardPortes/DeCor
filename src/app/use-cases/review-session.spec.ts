@@ -325,18 +325,54 @@ describe('ReviewSession', () => {
 
     async function begin(...entries: Entry[]): Promise<void> {
       await store.saveEntries(entries);
-      await session.start(now, true);
+      await session.start(now);
     }
 
-    it('só aparece para a tela que aceita', async () => {
-      await store.saveEntries([placeDue('v1')]);
+    it('reabrir a revisão não dá mais cinco referências novas', async () => {
+      const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+      await begin(...ids.map((id, second) => placeDue(id, second)));
+      expect(session.remaining()).toBe(5);
+      for (const _ of [1, 2, 3]) {
+        await session.finishPlace(right, now);
+        await session.advance();
+      }
+
+      await session.start(now);
+      expect(session.remaining()).toBe(2);
+      while (session.current()) {
+        await session.finishPlace(right, now);
+        await session.advance();
+      }
       await session.start(now);
       expect(session.current()).toBeNull();
-      expect(session.exercise()).toBeNull();
+      await session.start(new Date(2026, 11, 24, 12, 0));
+      expect(session.remaining()).toBe(5 + 2); // as respondidas voltam no dia seguinte
+    });
 
-      await session.start(now, true);
-      expect(session.exercise()).toBe('place');
-      expect(session.remaining()).toBe(1);
+    it('a referência que passou do limite deixa o texto vencido na fila', async () => {
+      const both = recited('ambos', 'João 3:16', 9, {
+        dueOn: '2026-12-23',
+        place: { dueOn: '2026-12-22', memory: null },
+      });
+      const older = ['a', 'b', 'c', 'd', 'e'].map((id, second) =>
+        recited(id, 'João 3:16', second, {
+          dueOn: '2026-12-30',
+          place: { dueOn: '2026-12-20', memory: null },
+        }),
+      );
+      await begin(both, ...older);
+      expect(session.remaining()).toBe(6);
+      for (const _ of older) {
+        expect(session.exercise()).toBe('place');
+        await session.finishPlace(right, now);
+        await session.advance();
+      }
+
+      expect(session.current()?.verse.id).toBe('ambos');
+      expect(session.exercise()).toBe('text');
+      expect(await session.finish(perfect, now)).toMatchObject({ answer: 'byHeart' });
+      await session.advance();
+      expect(session.current()).toBeNull();
     });
 
     it('grava a resposta uma vez e mantém o versículo até advance', async () => {
@@ -363,7 +399,7 @@ describe('ReviewSession', () => {
       expect((await store.getEntry('v1'))?.progress).toEqual({
         ...item.progress,
         updatedAt: now.toISOString(),
-        place: { dueOn: '2026-12-24', memory: expect.any(Object) },
+        place: { dueOn: '2026-12-24', memory: expect.any(Object), startedOn: '2026-12-23' },
       });
 
       await session.advance();
@@ -413,9 +449,9 @@ describe('ReviewSession', () => {
       await session.advance();
       expect(session.current()).toBeNull();
 
-      await session.start(now, true);
+      await session.start(now);
       expect(session.current()).toBeNull();
-      await session.start(new Date(2026, 11, 24, 12, 0), true);
+      await session.start(new Date(2026, 11, 24, 12, 0));
       expect(session.remaining()).toBe(2);
     });
 
@@ -435,8 +471,10 @@ describe('ReviewSession', () => {
     it('não aceita a resposta de um exercício no outro', async () => {
       await begin(placeDue('v1'));
       await expect(session.finish(perfect, now)).rejects.toThrow('outro exercício');
-      await store.saveEntries([entry('v2')]);
-      await session.start(now);
+      expect(await reviews()).toEqual([]);
+
+      await store.saveVerse({ ...placeDue('v1').verse, deletedAt: now.toISOString() });
+      await begin(entry('v2'));
       await expect(session.finishPlace(right, now)).rejects.toThrow('outro exercício');
       expect(await reviews()).toEqual([]);
     });
@@ -472,7 +510,7 @@ describe('ReviewSession', () => {
         await session.notePlace(right, now);
         expect((await store.getEntry('v1'))?.progress.step).toBe(3);
 
-        await session.start(now, true);
+        await session.start(now);
         await Promise.all([session.notePlace(right, now), session.finish(perfect, now)]);
         expect((await store.getEntry('v1'))?.progress.dueOn).toBe('2026-12-24');
       });

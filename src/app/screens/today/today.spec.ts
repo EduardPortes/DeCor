@@ -80,6 +80,17 @@ describe('tela Hoje', () => {
     await goesTo('Começar', '/revisao');
   });
 
+  it('não entrega a referência quando o próximo exercício é "Onde está?"', async () => {
+    const updatedAt = new Date(2026, 11, 20, 12, 0).toISOString();
+    await store.saveEntries([entry('Salmos 1:1', { step: 3, dueOn: '2027-01-10', updatedAt })]);
+    await open();
+
+    await shows('para revisar');
+    expect(element.querySelector('.next')!.textContent).toBe('Onde está?');
+    expect(text()).toContain('é o próximo');
+    expect(element.outerHTML).not.toContain('Salmos');
+  });
+
   it('sem nada a revisar mostra "Tudo em dia"', async () => {
     await store.saveEntries([entry('a', { step: 3, dueOn: '2026-12-24' })]);
     await open();

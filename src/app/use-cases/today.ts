@@ -16,14 +16,13 @@ export interface Summary {
 export class Today {
   private readonly store = inject(VerseStore);
 
-  /** `withPlaces` deve ser o mesmo que a tela de revisão passa a `ReviewSession.start`. */
-  async summary(now: Date, withPlaces = false): Promise<Summary> {
+  async summary(now: Date): Promise<Summary> {
     const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const [entries, reviews] = await Promise.all([
       this.store.listEntries(),
       this.store.listReviewsSince(midnight.toISOString()),
     ]);
-    const queue = buildQueue(entries, localDay(now), withPlaces);
+    const queue = buildQueue(entries, localDay(now));
     // A referência respondida ao aprender é só um registro, não uma revisão feita.
     const reviewed = new Set(
       reviews.filter(({ place }) => !place?.learning).map(({ verseId }) => verseId),

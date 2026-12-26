@@ -35,12 +35,11 @@ export class ReviewSession {
   /** Quantos faltam, contando o atual. */
   readonly remaining = computed(() => this.queue().length);
 
-  /** Só com `withPlaces` a fila tem "Onde está?": a tela precisa saber mostrar `exercise`. */
-  async start(now: Date, withPlaces = false): Promise<void> {
+  async start(now: Date): Promise<void> {
     const [memorizer, entries] = await Promise.all([createMemorizer(), this.store.listEntries()]);
     this.memorizer = memorizer;
     this.recorded = null;
-    this.queue.set(buildQueue(entries, localDay(now), withPlaces));
+    this.queue.set(buildQueue(entries, localDay(now)));
   }
 
   /**

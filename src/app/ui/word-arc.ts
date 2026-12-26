@@ -27,34 +27,38 @@ const FLAT: Shape = {
   lit: 400,
 };
 const MAX_WIDTH = 5;
+/** Parte do arco entre duas marcas, no máximo: poucas ficam juntas no alto, e não nas pontas. */
+const MAX_GAP = 1 / 4;
 
 /** Arco com uma marca por palavra. O que for projetado fica sob o alto do arco. */
 @Component({
   selector: 'app-word-arc',
-  host: { '[class.flat]': 'flat()' },
+  host: { '[class.flat]': 'flat()', '[class.bare]': 'bare()' },
   template: `
-    <svg [attr.viewBox]="shape().viewBox" aria-hidden="true">
-      @for (tick of ticks(); track $index) {
-        <svg:g class="tick" [class.lit]="tick.lit">
-          <svg:line
-            class="off"
-            [attr.x1]="tick.x1"
-            [attr.y1]="tick.y1"
-            [attr.x2]="tick.offX"
-            [attr.y2]="tick.offY"
-            [attr.stroke-width]="tick.width"
-          />
-          <svg:line
-            class="on"
-            [attr.x1]="tick.x1"
-            [attr.y1]="tick.y1"
-            [attr.x2]="tick.onX"
-            [attr.y2]="tick.onY"
-            [attr.stroke-width]="tick.width"
-          />
-        </svg:g>
-      }
-    </svg>
+    @if (!bare()) {
+      <svg [attr.viewBox]="shape().viewBox" aria-hidden="true">
+        @for (tick of ticks(); track $index) {
+          <svg:g class="tick" [class.lit]="tick.lit">
+            <svg:line
+              class="off"
+              [attr.x1]="tick.x1"
+              [attr.y1]="tick.y1"
+              [attr.x2]="tick.offX"
+              [attr.y2]="tick.offY"
+              [attr.stroke-width]="tick.width"
+            />
+            <svg:line
+              class="on"
+              [attr.x1]="tick.x1"
+              [attr.y1]="tick.y1"
+              [attr.x2]="tick.onX"
+              [attr.y2]="tick.onY"
+              [attr.stroke-width]="tick.width"
+            />
+          </svg:g>
+        }
+      </svg>
+    }
     <div class="under"><ng-content /></div>
   `,
   styles: `
@@ -97,6 +101,11 @@ const MAX_WIDTH = 5;
       margin-top: -24px;
       transform: none;
     }
+    :host(.bare) .under {
+      position: static;
+      margin: 0;
+      transform: none;
+    }
     @media (prefers-reduced-motion: reduce) {
       line {
         transition: none;
@@ -109,6 +118,8 @@ export class WordArc {
   readonly lit = input.required<boolean[]>();
 
   readonly flat = input(false);
+  /** Só o texto, quando nem o arco baixo cabe. */
+  readonly bare = input(false);
 
   protected readonly shape = computed(() => (this.flat() ? FLAT : ROUND));
 
@@ -116,12 +127,14 @@ export class WordArc {
     const lit = this.lit();
     const { first, last, inner, off, lit: outer } = this.shape();
     const gaps = lit.length - 1;
-    const step = gaps > 0 ? (first - last) / gaps : 0;
+    const span = first - last;
+    const step = gaps > 0 ? Math.min(span / gaps, span * MAX_GAP) : 0;
+    const start = (first + last + step * gaps) / 2;
     // Metade do espaço entre marcas, medido onde elas ficam mais juntas.
     const width = gaps > 0 ? Math.min(MAX_WIDTH, (inner * step * Math.PI) / 360) : MAX_WIDTH;
 
     return lit.map((on, i) => {
-      const angle = ((gaps > 0 ? first - i * step : 90) * Math.PI) / 180;
+      const angle = ((start - i * step) * Math.PI) / 180;
       const x = (radius: number) => Math.cos(angle) * radius;
       const y = (radius: number) => -Math.sin(angle) * radius;
       // As pontas redondas somam meia espessura em cada lado.

@@ -7,7 +7,7 @@ import { Verses } from '../../use-cases/verses';
 
 interface View {
   remaining: number;
-  next: string | null; // referência do próximo
+  next: string; // referência do próximo, ou o nome do exercício que pergunta por ela
   empty: boolean; // nenhum versículo guardado
   progress: number; // parte do dia já feita, de 0 a 1
 }
@@ -103,7 +103,7 @@ export class TodayScreen {
     const request = ++this.latest;
     this.failed.set(false);
     try {
-      const [{ remaining, doneToday, next }, entries] = await Promise.all([
+      const [{ remaining, doneToday, next, exercise }, entries] = await Promise.all([
         this.today.summary(new Date()),
         this.verses.list(),
       ]);
@@ -112,7 +112,7 @@ export class TodayScreen {
       const empty = entries.length === 0;
       this.view.set({
         remaining,
-        next: next?.verse.reference ?? null,
+        next: exercise === 'place' ? 'Onde está?' : (next?.verse.reference ?? ''),
         empty,
         // Sem nada a revisar, o anel fecha; sem versículos, fica apagado.
         progress: empty ? 0 : remaining === 0 ? 1 : doneToday / (doneToday + remaining),

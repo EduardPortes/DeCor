@@ -149,11 +149,22 @@ describe('answerPlace', () => {
         expect(m.answerPlace(progress, answer, later)).toEqual({
           ...before,
           updatedAt: later.toISOString(),
-          place: { dueOn: expect.any(String), memory: expect.any(Object) },
+          place: {
+            dueOn: expect.any(String),
+            memory: expect.any(Object),
+            startedOn: localDay(later),
+          },
         });
         expect(progress).toEqual(before);
       }
     }
+  });
+
+  it('guarda o dia da primeira resposta', () => {
+    const first = m.answerPlace(recited, 'forgot', now);
+    const tomorrow = minutesAfter(now, 24 * 60);
+    expect(first.place?.startedOn).toBe(localDay(now));
+    expect(m.answerPlace(first, 'byHeart', tomorrow).place?.startedOn).toBe(localDay(now));
   });
 
   it('responder o texto não muda place', () => {

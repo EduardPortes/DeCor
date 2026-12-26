@@ -588,6 +588,400 @@ describe('tela Revisão', () => {
     });
   });
 
+  describe('a referência', () => {
+    const TEXT = 'Quinta segunda, terceira quarta.';
+    /** Só a referência venceu, se `step` não disser outra coisa. */
+    const placed = (reference = 'Salmos 119:11', id = 'v1', second = 0): Entry => {
+      const item = entry(3, id, second);
+      return {
+        verse: { ...item.verse, reference, text: TEXT },
+        progress: {
+          ...item.progress,
+          dueOn: '2027-01-10',
+          updatedAt: new Date(2026, 11, 20, 12, 0).toISOString(),
+          place: { dueOn: '2026-12-22', memory: null },
+        },
+      };
+    };
+    const learning = (step: Step, reference = 'Salmos 119:11', id = 'v1', second = 0): Entry => {
+      const item = entry(step, id, second);
+      return { ...item, verse: { ...item.verse, reference } };
+    };
+    const part = (name: string) =>
+      element.querySelector<HTMLInputElement>(`[data-part="${name}"]`)!;
+    const title = () => plain(element.querySelector('h1'));
+    const titled = (expected: string) => vi.waitFor(() => expect(title()).toBe(expected));
+    const answer = () => [...element.querySelectorAll('.answer p')].map(plain).join(' ');
+    const good = () => element.classList.contains('good');
+    /** Nem à vista, nem em atributo, nem no título da página. */
+    const hidesReference = () => {
+      expect(element.outerHTML).not.toMatch(/salmos|119/i);
+      const values = [...element.querySelectorAll('input')].map(({ value }) => value).join(' ');
+      expect(values).not.toMatch(/salmos|119/i);
+      expect(document.title).not.toMatch(/salmos|119/i);
+    };
+    const fill = async (book: string, chapter: string, verseNumber: string) => {
+      await vi.waitFor(() => expect(part('book')).not.toBeNull());
+      const values = { book, chapter, verse: verseNumber };
+      for (const [name, value] of Object.entries(values)) {
+        part(name).focus();
+        part(name).value = value;
+        part(name).dispatchEvent(new InputEvent('input', { bubbles: true }));
+      }
+      await update();
+    };
+    const respond = async (book: string, chapter: string, verseNumber: string) => {
+      await fill(book, chapter, verseNumber);
+      await tap('Conferir');
+      await update();
+    };
+    /** Copia a referência antes do texto e escreve o texto. */
+    const learnText = async (...wrong: number[]) => {
+      await titled('Onde fica?');
+      await respond('sl', '119', '11');
+      await writeAll(...wrong);
+    };
+
+    describe('"Onde está?"', () => {
+      it('mostra o texto inteiro e não revela a referência', async () => {
+        await open(placed());
+        await titled('Onde está?');
+        expect(verse()).toBe(TEXT);
+        expect(gaps()).toHaveLength(0);
+        expect(element.querySelectorAll('.later')).toHaveLength(0);
+        expect(caption()).toBe('Escreva livro, capítulo e versículo');
+        expect(lit()).toEqual([false, false, false]);
+        expect(button('Conferir')!.classList).toContain('primary');
+        expect((button('Conferir') as HTMLButtonElement).disabled).toBe(true);
+        expect(button('Não lembro')!.classList).toContain('veiled');
+        expect(button('Escrever')).toBeUndefined();
+        hidesReference();
+
+        element.querySelector<HTMLElement>('app-verse-text')!.click();
+        expect(document.activeElement).not.toBe(field());
+      });
+
+      it.each([
+        ['sl', '119', '11', [true, true, true], true, '3 de 3 Próxima revisão: amanhã', ''],
+        [
+          'Salmos',
+          '119',
+          '105',
+          [true, true, false],
+          true,
+          '2 de 3 Próxima revisão: amanhã',
+          ' Você respondeu Salmos 119:105',
+        ],
+        [
+          'joao',
+          '3',
+          '11',
+          [false, false, true],
+          false,
+          '1 de 3 Sem pressa. Próxima revisão: hoje',
+          ' Você respondeu João 3:11',
+        ],
+      ])('responder %s %s:%s acende %j', async (book, chapter, v, marks, green, result, note) => {
+        await open(placed());
+        await respond(book, chapter, v);
+
+        await captioned(`Você acertou ${result}`);
+        expect(lit()).toEqual(marks);
+        expect(good()).toBe(green);
+        expect(answer()).toBe(`Salmos 119:11${note}`);
+        expect(announced()).toBe('A referência é Salmos 119:11.');
+        expect(verse()).toBe(TEXT);
+        expect(part('book')).toBeNull();
+        expect(button('Continuar')!.classList).toContain('primary');
+      });
+
+      it('"Não lembro" encerra como Esqueci e mostra a resposta', async () => {
+        await open(placed());
+        await tap('Não lembro');
+        button('Não lembro')?.click();
+
+        await captioned('Você acertou 0 de 3 Sem pressa. Próxima revisão: hoje');
+        expect(answer()).toBe('Salmos 119:11');
+        expect(good()).toBe(false);
+        expect(await reviews()).toMatchObject([
+          {
+            answer: 'forgot',
+            place: { book: '', chapter: 0, verse: 0, seconds: 0, learning: false },
+          },
+        ]);
+      });
+
+      it('grava uma vez, com a duração desde a primeira tecla', async () => {
+        await open(placed());
+        await titled('Onde está?');
+        clock += 60_000;
+        await fill('sl', '119', '12');
+        clock += 8_000;
+        settle();
+        button('Conferir')!.click();
+        button('Conferir')?.click();
+        await captioned('Você acertou 2 de 3 Próxima revisão: amanhã');
+
+        expect(await reviews()).toMatchObject([
+          {
+            answer: 'effort',
+            place: { book: 'PSA', chapter: 119, verse: 12, seconds: 8, learning: false },
+          },
+        ]);
+      });
+
+      it('em um trecho, pede e aceita o primeiro versículo', async () => {
+        await open(placed('João 3:16-18'));
+        await captioned('Escreva livro, capítulo e o primeiro versículo');
+        await respond('jo', '3', '16');
+        await captioned('Você acertou 3 de 3 Próxima revisão: amanhã');
+        expect(answer()).toBe('João 3:16-18');
+      });
+
+      it('falha ao gravar avisa e deixa repetir', async () => {
+        await open(placed());
+        vi.spyOn(store, 'recordReview').mockRejectedValueOnce(new Error('sem espaço'));
+        await respond('sl', '119', '11');
+        await has('Tentar de novo');
+        expect(alert()).toBe('Não consegui salvar. Tente de novo.');
+        expect(answer()).toBe('Salmos 119:11');
+
+        await tap('Tentar de novo');
+        await captioned('Você acertou 3 de 3 Próxima revisão: amanhã');
+        expect(await reviews()).toHaveLength(1);
+      });
+
+      it('avisa a exibição do texto uma vez só', async () => {
+        const viewed = vi.spyOn(bible, 'viewed');
+        const item = placed();
+        item.verse.source = source;
+        await open(item);
+        await titled('Onde está?');
+        expect(viewed.mock.calls).toEqual([[source]]);
+        await respond('sl', '119', '11');
+        await has('Continuar');
+        expect(viewed).toHaveBeenCalledTimes(1);
+      });
+
+      it('na última do dia "Continuar" não abre o teclado; se esqueceu, abre', async () => {
+        await open(placed());
+        await tap('Não lembro');
+        await has('Continuar');
+        const focus = vi.spyOn(field(), 'focus');
+        await tap('Continuar');
+        expect(focus).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(part('book')).not.toBeNull());
+
+        await respond('sl', '119', '11');
+        await has('Continuar');
+        field().blur();
+        focus.mockClear();
+        await tap('Continuar');
+        expect(focus).not.toHaveBeenCalled();
+        await goesHome();
+      });
+
+      it('com o teclado aberto, passa do resultado ao Livro do próximo', async () => {
+        await open(placed('Salmos 119:11', 'a', 1), placed('Salmos 119:12', 'b', 2));
+        await respond('sl', '119', '11');
+        await has('Continuar');
+        expect(document.activeElement).toBe(field());
+        await tap('Continuar');
+
+        await vi.waitFor(() => expect(document.activeElement).toBe(part('book')));
+        expect(caption()).toBe('Escreva livro, capítulo e versículo');
+        expect(lit()).toEqual([false, false, false]);
+        hidesReference();
+        button('Não lembro')!.click(); // o segundo toque em "Continuar"
+        await update();
+        expect(part('book')).not.toBeNull();
+      });
+
+      it('sair do app fecha o teclado e guarda o que foi escrito', async () => {
+        await open(placed());
+        await fill('sl', '119', '1');
+        setVisibility('hidden');
+        expect(element.contains(document.activeElement)).toBe(false);
+        setVisibility('visible');
+        await update();
+        expect(part('chapter').value).toBe('119');
+      });
+
+      it('os campos recebem o toque; o resto da tela não tira o foco deles', async () => {
+        await open(placed());
+        await titled('Onde está?');
+        const prevented = (target: Element) => {
+          const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+          target.dispatchEvent(down);
+          return down.defaultPrevented;
+        };
+        expect(prevented(part('book'))).toBe(false);
+        expect(prevented(button('Conferir')!)).toBe(true);
+        expect(prevented(element.querySelector('app-verse-text')!)).toBe(true);
+      });
+    });
+
+    describe('ao aprender', () => {
+      it.each([1, 2] as const)(
+        'passo %s: referência, texto, referência e só então o resultado',
+        async (step) => {
+          await open(learning(step));
+          await titled('Onde fica?');
+          expect(answer()).toBe('Salmos 119:11');
+          expect(element.querySelector('app-verse-text')).toBeNull();
+          expect(button('Não lembro')).toBeUndefined();
+
+          await fill('sl', '119', '11');
+          settle();
+          button('Conferir')!.click();
+          expect(document.activeElement).toBe(field()); // no próprio toque
+          await titled('Salmos 119:11');
+          expect(caption()).toContain('digite a primeira letra de cada palavra');
+          button('Não lembro')?.click(); // o segundo toque em "Conferir"
+          await update();
+          expect(missed()).toEqual([]);
+          expect(await reviews()).toEqual([]);
+
+          await type('qst');
+          field().value = 'q';
+          field().dispatchEvent(new InputEvent('input'));
+          expect(document.activeElement).toBe(part('book')); // na própria tecla
+          await titled('Onde está?');
+          expect(verse()).toBe(verseText);
+          expect(good()).toBe(false);
+          expect(caption()).toBe('Escreva livro, capítulo e versículo');
+          hidesReference();
+          await vi.waitFor(async () => expect(await reviews()).toHaveLength(1));
+
+          await respond('sl', '119', '11');
+          await captioned(`Você acertou 4 de 4 A seguir: ${step === 1 ? 'Completar' : 'De cor'}`);
+          expect(title()).toBe('Salmos 119:11');
+          expect(answer()).toBe('Você lembrou a referência');
+          expect(good()).toBe(true);
+          expect(await reviews()).toHaveLength(2);
+        },
+      );
+
+      it('antes do texto, o erro mostra o que difere, deixa corrigir e não é guardado', async () => {
+        await open(learning(1));
+        await titled('Onde fica?');
+        await fill('sl', '118', '12');
+        settle();
+        button('Conferir')!.click();
+        expect(document.activeElement).toBe(part('chapter')); // no próprio toque
+        await captioned('Quase. Confira o capítulo e o versículo.');
+        expect(lit()).toEqual([true, false, false]);
+        expect(part('chapter').ariaInvalid).toBe('true');
+        expect(title()).toBe('Onde fica?');
+
+        await respond('sl', '119', '11');
+        await titled('Salmos 119:11');
+        expect(await reviews()).toEqual([]);
+      });
+
+      it('depois do texto, o erro mostra a certa, é guardado uma vez e segue', async () => {
+        await open(learning(2));
+        await learnText(0);
+        await titled('Onde está?');
+        await fill('joao', '3', '16');
+        settle();
+        button('Conferir')!.click();
+        button('Conferir')?.click();
+        await captioned('Você acertou 3 de 4 A seguir: Completar');
+
+        expect(answer()).toBe('A referência é Salmos 119:11 Você respondeu João 3:16');
+        expect(missed()).toEqual(['“Quinta']);
+        expect(lit()).toEqual([false, true, true, true]);
+        const notes = (await reviews()).filter(({ place }) => place);
+        expect(notes).toMatchObject([
+          { step: 2, answer: 'forgot', place: { book: 'JHN', chapter: 3, learning: true } },
+        ]);
+        await tap('Continuar');
+        await titled('Onde fica?');
+      });
+
+      it('"Não lembro" na última também segue', async () => {
+        await open(learning(1));
+        await learnText();
+        await titled('Onde está?');
+        await tap('Não lembro');
+        await captioned('Você acertou 4 de 4 A seguir: Completar');
+        expect(answer()).toBe('A referência é Salmos 119:11');
+        await vi.waitFor(async () => expect(await reviews()).toHaveLength(2));
+      });
+
+      it('sair durante a última não perde o texto', async () => {
+        await open(learning(1));
+        await learnText();
+        await titled('Onde está?');
+        await tap('Fechar');
+        await goesHome();
+        await vi.waitFor(async () => expect(await reviews()).toHaveLength(1));
+        expect((await store.getEntry('v1'))!.progress.step).toBe(2);
+      });
+
+      it('se só a referência não gravar, a revisão segue e ela é tentada de novo', async () => {
+        await open(learning(1));
+        await learnText();
+        await titled('Onde está?');
+        await vi.waitFor(async () => expect(await reviews()).toHaveLength(1));
+        vi.spyOn(store, 'recordReview').mockRejectedValueOnce(new Error('sem espaço'));
+        await respond('sl', '119', '11');
+        await captioned('Você acertou 4 de 4 A seguir: Completar');
+        expect(alert()).toBe('');
+
+        await tap('Continuar');
+        await titled('Onde fica?');
+        await vi.waitFor(async () => expect(await reviews()).toHaveLength(2));
+      });
+
+      it('se o texto não gravar, só avisa no resultado, sem perder a tentativa', async () => {
+        await open(learning(1));
+        vi.spyOn(store, 'recordReview').mockRejectedValueOnce(new Error('sem espaço'));
+        await learnText();
+        await titled('Onde está?');
+        expect(alert()).toBe('');
+        await respond('sl', '119', '11');
+        await has('Tentar de novo');
+        expect(alert()).toBe('Não consegui salvar. Tente de novo.');
+
+        await tap('Tentar de novo');
+        await captioned('Você acertou 4 de 4 A seguir: Completar');
+        expect(await reviews()).toHaveLength(2);
+        expect((await store.getEntry('v1'))!.progress.step).toBe(2);
+      });
+
+      it('avisa a exibição do texto só quando ele aparece', async () => {
+        const viewed = vi.spyOn(bible, 'viewed');
+        const item = learning(1);
+        item.verse.source = source;
+        await open(item);
+        await titled('Onde fica?');
+        expect(viewed).not.toHaveBeenCalled();
+        await learnText();
+        await titled('Onde está?');
+        await respond('sl', '119', '11');
+        await has('Continuar');
+        expect(viewed.mock.calls).toEqual([[source]]);
+      });
+    });
+
+    it('em De cor e com referência livre, só o texto', async () => {
+      await open(learning(3, 'Salmos 119:11', 'a', 1), learning(1, 'Ref 1', 'b', 2));
+      await titled('Salmos 119:11');
+      expect(part('book')).toBeNull();
+      await writeAll();
+      await captioned('Você acertou 4 de 4 Próxima revisão: amanhã');
+      expect(answer()).toBe('');
+
+      await tap('Continuar');
+      await titled('Ref 1');
+      expect(part('book')).toBeNull();
+      await writeAll();
+      await captioned('Você acertou 4 de 4 A seguir: Completar');
+    });
+  });
+
   describe('exibição do texto', () => {
     it('avisa ao mostrar nos passos 1 e 2, uma vez por apresentação', async () => {
       const viewed = vi.spyOn(bible, 'viewed');
@@ -787,6 +1181,39 @@ describe('tela Revisão', () => {
       expect(calls).toEqual(['blur', 'focus']);
       await update();
       expect(button('Não lembro')).toBeDefined();
+    });
+
+    it('em tela pequena, o formulário da referência dispensa o arco; o resultado não', async () => {
+      const viewport = Object.assign(new EventTarget(), { height: 330, offsetTop: 0, scale: 1 });
+      vi.stubGlobal('visualViewport', viewport);
+      const item = entry(1);
+      await open({ ...item, verse: { ...item.verse, reference: 'Salmos 119:11' } });
+      await has('Conferir');
+      expect(element.querySelector('app-word-arc svg')).toBeNull();
+      expect(caption()).toBe('Escreva livro, capítulo e versículo');
+
+      viewport.height = 500;
+      viewport.dispatchEvent(new Event('resize'));
+      await vi.waitFor(() => expect(element.querySelector('app-word-arc svg')).not.toBeNull());
+    });
+
+    it('rolar um texto só para ler não se desfaz quando o teclado abre', async () => {
+      const viewport = Object.assign(new EventTarget(), { height: 844, offsetTop: 0, scale: 1 });
+      vi.stubGlobal('visualViewport', viewport);
+      const item = entry(3);
+      const place = { dueOn: '2026-12-20', memory: null };
+      const updatedAt = new Date(2026, 11, 19, 12, 0).toISOString();
+      await open({
+        verse: { ...item.verse, reference: 'Salmos 119:11' },
+        progress: { ...item.progress, dueOn: '2027-01-10', updatedAt, place },
+      });
+      await has('Conferir');
+      const body = element.querySelector('main')!;
+      Object.defineProperty(body, 'scrollTop', { value: 120, writable: true });
+      viewport.height = 500;
+      viewport.dispatchEvent(new Event('resize'));
+      await vi.waitFor(() => expect(element.style.height).toBe('500px'));
+      expect(body.scrollTop).toBe(120);
     });
 
     it('sem visualViewport usa a altura da folha de estilo', async () => {
